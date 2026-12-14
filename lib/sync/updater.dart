@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
@@ -40,7 +41,8 @@ class Updater {
     return dir;
   }
 
-  static String _safeNameOf(String file) {
+  @visibleForTesting
+  static String safeNameOf(String file) {
     final safeName = file.split(Platform.pathSeparator).last.split('/').last;
     // 与服务端白名单一致；拒绝 ..zip 这类会把解包目录指向上级的名字。
     if (!RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(safeName) ||
@@ -59,7 +61,7 @@ class Updater {
       String file, String expectedSha256) async {
     if (expectedSha256.isEmpty) return null;
     try {
-      final safeName = _safeNameOf(file);
+      final safeName = safeNameOf(file);
       final path =
           '${(await updatesDir()).path}${Platform.pathSeparator}$safeName';
       final f = File(path);
@@ -94,7 +96,7 @@ class Updater {
     void Function(int received, int total) onProgress, {
     String? expectedSha256,
   }) async {
-    final safeName = _safeNameOf(file);
+    final safeName = safeNameOf(file);
     final dir = await updatesDir();
     final finalPath = '${dir.path}${Platform.pathSeparator}$safeName';
     final partPath = '$finalPath.part';
