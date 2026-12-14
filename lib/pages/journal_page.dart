@@ -507,7 +507,6 @@ class _JournalPageState extends State<JournalPage> with WidgetsBindingObserver {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => MilestoneBookPage(
-          merged: sync.mergedMilestones(today()),
           partnerName: sync.partnerName,
         ),
       ),
@@ -1652,6 +1651,8 @@ class _MonthCardState extends State<_MonthCard> {
   }
 }
 
+/// 心情图标：必须与 [Mood] 枚举语义一一对应（曾出现图标/文案整体错位，
+/// 选中「专注」却显示「感恩的心」，见复审 ZJ-06）。
 IconData moodIcon(Mood? mood) => switch (mood) {
   Mood.good => Icons.wb_sunny_rounded,
   Mood.calm => Icons.self_improvement_rounded,
@@ -1661,10 +1662,10 @@ IconData moodIcon(Mood? mood) => switch (mood) {
   Mood.excited => Icons.celebration_rounded,
   Mood.grateful => Icons.favorite_rounded,
   Mood.plain => Icons.water_drop_rounded,
-  Mood.energetic => Icons.center_focus_strong_rounded,
-  Mood.focused => Icons.volunteer_activism_rounded,
-  Mood.moved => Icons.lunch_dining_rounded,
-  Mood.gloomy => Icons.thunderstorm_rounded,
+  Mood.energetic => Icons.bolt_rounded,
+  Mood.focused => Icons.center_focus_strong_rounded,
+  Mood.moved => Icons.volunteer_activism_rounded,
+  Mood.gloomy => Icons.sentiment_dissatisfied_rounded,
   null => Icons.edit_note_rounded,
 };
 
@@ -1684,6 +1685,7 @@ Widget moodBadge(Mood? mood, {double size = 34, double iconSize = 18}) {
   );
 }
 
+/// 心情文案：与枚举语义严格对齐，长度统一为 3-4 字以适配 4 列选择器。
 String moodLabel(Mood? mood) => switch (mood) {
   Mood.good => '元气满满',
   Mood.calm => '平静安稳',
@@ -1691,12 +1693,12 @@ String moodLabel(Mood? mood) => switch (mood) {
   Mood.low => '有点低落',
   Mood.anxious => '焦虑不安',
   Mood.excited => '充满期待',
-  Mood.grateful => '喜欢',
+  Mood.grateful => '心怀感恩',
   Mood.plain => '平淡如水',
-  Mood.energetic => '十分专注',
-  Mood.focused => '感恩的心',
-  Mood.moved => '馋馋馋',
-  Mood.gloomy => '小发雷霆',
+  Mood.energetic => '精力充沛',
+  Mood.focused => '十分专注',
+  Mood.moved => '心生感动',
+  Mood.gloomy => '闷闷不乐',
   null => '',
 };
 

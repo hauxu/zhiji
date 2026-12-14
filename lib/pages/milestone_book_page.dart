@@ -20,13 +20,10 @@ enum MilestoneBookSource { journal, couple }
 class MilestoneBookPage extends StatefulWidget {
   const MilestoneBookPage({
     super.key,
-    required this.merged,
     required this.partnerName,
     this.source = MilestoneBookSource.journal,
   });
 
-  /// 双方合并并排好序的条目，第二位标记是否来自 TA。
-  final List<(Milestone, bool)> merged;
   final String partnerName;
   final MilestoneBookSource source;
 

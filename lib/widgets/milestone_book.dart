@@ -80,7 +80,6 @@ class _MilestoneBookCardState extends State<MilestoneBookCard> {
                         Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => MilestoneBookPage(
-                              merged: widget.merged,
                               partnerName: widget.partnerName,
                             ),
                           ),
