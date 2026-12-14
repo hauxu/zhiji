@@ -119,29 +119,3 @@ Future<T?> showM3Sheet<T>({
     builder: builder,
   );
 }
-
-/// 带弹跳缩放的勾选/状态图标。
-class PopIcon extends StatelessWidget {
-  const PopIcon({
-    super.key,
-    required this.icon,
-    required this.color,
-    this.size = 20,
-  });
-
-  final IconData icon;
-  final Color color;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.3, end: 1.0),
-      duration: m3Duration,
-      curve: Curves.elasticOut,
-      builder: (context, scale, child) =>
-          Transform.scale(scale: scale, child: child),
-      child: Icon(icon, size: size, color: color),
-    );
-  }
-}

@@ -433,9 +433,8 @@ class _ProfilePageState extends State<ProfilePage> {
                           SizedBox(
                             width: 86,
                             child: Text(
-                              '[$key]',
+                              buildInfoLabel(key),
                               style: const TextStyle(
-                                fontFamily: 'monospace',
                                 fontSize: 12,
                                 height: 1.4,
                                 color: Color(0x99888888),
@@ -2264,3 +2263,18 @@ class _WeatherPreciseTileState extends State<_WeatherPreciseTile> {
     );
   }
 }
+
+/// 版本详情弹窗的字段名（复审 ZJ-22：原先直接输出 `[package]` 这类英文键名）。
+/// 键名保持英文便于与日志对齐，展示层统一走这里。
+String buildInfoLabel(String key) => switch (key) {
+  'package' => '应用包名',
+  'build' => '版本',
+  'storage' => '数据目录',
+  'os' => '系统',
+  'abi' => '架构',
+  'brand' => '设备',
+  'build.id' => '构建标识',
+  'theme' => '主题',
+  'sync' => '账号',
+  _ => key,
+};
