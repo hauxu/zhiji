@@ -2,7 +2,9 @@
 
 这份文档写给下一个接手这个仓库的模型/开发者。目标：读完就能在这个工作目录里安全地改代码、跑测试、发版，不踩我们已经踩过的坑。
 
-- 仓库根目录：`F:\workspace\zcode\goalday`
+这份文档只写流程与约定。本机绝对路径、SSH 别名、部署目录、代理端口这类环境细节不写进仓库，请用自己机器上的实际值替换 `<...>`。
+
+- 仓库根目录：`<本机工作副本路径>`
 - 当前分支：`main`，HEAD 提交 `982f178`
 - 版本：`5.16.33+141`（`pubspec.yaml` / `windows/setup.iss` / `lib/sync/sync_service.dart` 的 `clientVersion` 三处必须一致）
 - 工作区状态：干净，无未提交改动
@@ -53,10 +55,10 @@ docs/                  README 用的图与交付文档
 ## 2. 环境与构建
 
 ```powershell
-$env:JAVA_HOME   = 'D:\dev\jdk-17.0.20.1+1'
-$env:ANDROID_HOME= 'D:\dev\android-sdk'
-$env:PUB_CACHE   = 'D:\dev\pub-cache'
-$env:PATH        = 'D:\dev\flutter\bin;' + $env:PATH
+$env:JAVA_HOME   = '<本机 JDK 17 目录>'
+$env:ANDROID_HOME= '<本机 Android SDK 目录>'
+$env:PUB_CACHE   = '<本机 pub cache 目录>'
+$env:PATH        = '<本机 Flutter bin>;' + $env:PATH
 ```
 
 | 用途 | 命令 |
@@ -212,11 +214,11 @@ flutter test --no-pub
 powershell -File build_local.ps1 apk
 flutter build windows --release
 powershell -File tools/package_windows.ps1 -AppKey <KEY> -SyncHost <IP> -CertSha256 <指纹>
-& 'D:\dev\inno\ISCC.exe' windows\setup.iss
+& '<Inno Setup 安装目录>\ISCC.exe' windows\setup.iss
 
-# 3. 上传（SSH 到生产服务器，密钥 ~/.ssh/moonsoft_deploy）
-#    站点   /www/wwwroot/www.huaxu.xin/_site/zhiji/
-#    OTA   /var/lib/goalday-sync/apk/version.json（含 file、fileWindows、sha256、notes）
+# 3. 上传（SSH 到自己的服务器，用你自己的部署密钥）
+#    站点   <站点根目录>/zhiji/
+#    OTA   <服务端数据目录>/apk/version.json（含 file、fileWindows、sha256、notes）
 ```
 
 官网首页、`version.json`、GitHub Release 三处要保持同一个版本与同一份文件。
@@ -247,14 +249,14 @@ GitHub Release 附件上传走 `uploads.github.com`，国内直连会断，需�
 | 中文文件名 | curl 在 git-bash 下读不了中文路径，上传前先复制成 ASCII 名 |
 | flutter_acrylic | 它会把 DWM 窗框扩进客户区；设完材质必须调 `resetFrame()`，否则系统标题栏和自绘标题栏叠成两层 |
 | 窗口截图 | `PrintWindow` 拿不到毛玻璃，要 `CopyFromScreen`；枚举窗口时偶发拿到 160×28 的辅助窗口，按面积取最大 |
-| GitHub 直连 | API 与 release 下载都要 `-x http://127.0.0.1:7897`，git 需单独配 `http.https://github.com/.proxy` |
+| GitHub 直连 | API 与 release 下载都要 `-x http://127.0.0.1:<代理端口>`，git 需单独配 `http.https://github.com/.proxy` |
 | 单实例 | 同时跑两个实例会互相抢焦点，测试前先 `Stop-Process zhiji` |
 
 ---
 
 ## 8. 需要接着做的事
 
-1. **CI 目前跑不了**：GitHub 账户 Actions 计费未结清，任务在 2 秒内被判失败（页面提示 account locked due to a billing issue）。`.github/workflows/build.yml` 已写好，触发暂时改成只有 `workflow_dispatch`；账单处理完后把注释掉的 `push:` / `pull_request:` 打开即可。
+1. **CI 目前跑不了**：账号侧 Actions 不可用，任务会被立即判失败。`.github/workflows/build.yml` 已写好，触发暂时只有 `workflow_dispatch`；恢复后把注释掉的 `push:` / `pull_request:` 打开即可。
 2. **社交预览图要手动传**：`docs/social-preview.png`（1280×640），在仓库 Settings → Social preview 上传，API 不支持。
 3. **Windows 无代码签名**：SmartScreen 会提示未知发布者。
 4. 可选的增强：英文 README、Android 端截图、毛玻璃浓度做成连续滑块。
