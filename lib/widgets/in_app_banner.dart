@@ -120,13 +120,16 @@ class _InAppBannerState extends State<_InAppBanner>
         position: _slide,
         child: Material(
           color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: () {
-              _close();
-              widget.onTap?.call();
-            },
-            child: Ink(
+          child: Semantics(
+            button: widget.onTap != null,
+            label: '${widget.title}，${widget.body}',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () {
+                _close();
+                widget.onTap?.call();
+              },
+              child: Ink(
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(20),
@@ -189,14 +192,23 @@ class _InAppBannerState extends State<_InAppBanner>
                       ),
                     ),
                     const SizedBox(width: 6),
-                    Icon(
-                      Icons.keyboard_arrow_up_rounded,
-                      size: 18,
+                    IconButton(
+                      onPressed: _close,
+                      icon: const Icon(Icons.close_rounded),
+                      iconSize: 18,
                       color: scheme.onSurfaceVariant,
+                      tooltip: '关闭提醒',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 40,
+                        minHeight: 40,
+                      ),
                     ),
                   ],
                 ),
               ),
+            ),
             ),
           ),
         ),

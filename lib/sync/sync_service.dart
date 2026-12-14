@@ -163,9 +163,9 @@ class SyncService extends ChangeNotifier {
 
   /// 配对指纹：把双方公钥排序后取哈希，两台设备算出来一样。
   /// 当面核对这串就能发现公钥在中途被换过。
-  String get pairingFingerprint {
-    final a = _couplePubB64;
-    final b = _couplePeerPubPinned;
+  ///
+  /// 算法单独抽成静态纯函数，测试直接调用，避免测试里重抄一份实现。
+  static String fingerprintOf(String a, String b) {
     if (a.isEmpty || b.isEmpty) return '';
     final pair = [a, b]..sort();
     final d = sha256.convert(utf8.encode('zhiji-pair:${pair.join('|')}')).bytes;
@@ -176,6 +176,8 @@ class SyncService extends ChangeNotifier {
         .toUpperCase();
     return '${hex.substring(0, 4)}-${hex.substring(4)}';
   }
+
+  String get pairingFingerprint => fingerprintOf(_couplePubB64, _couplePeerPubPinned);
 
   /// 账号级长期身份密钥（Ed25519）。私钥只在本机/云备份里，
   /// 用来给上报的 X25519 公钥签名，服务端伪造不了。

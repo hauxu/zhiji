@@ -246,7 +246,6 @@ void main() {
   });
 
   testWidgets('Windows 设置页 900×640 显示桌面项、隐藏 Android 项', (tester) async {
-    if (!Platform.isWindows) return;
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(900, 640);
     addTearDown(tester.view.resetPhysicalSize);
@@ -286,5 +285,7 @@ void main() {
     expect(find.text('开启通知'), findsNothing);
     expect(find.text('跟随系统取色'), findsNothing);
     expect(find.text('主题颜色'), findsNothing);
-  });
+  // 非 Windows 平台没有这些桌面设置项，显式标记跳过，
+    // 免得在 CI（ubuntu）上被当成通过。
+  }, skip: !Platform.isWindows);
 }
