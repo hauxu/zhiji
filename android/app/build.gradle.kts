@@ -14,6 +14,11 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+val hasReleaseKeystore = keystoreProperties.isNotEmpty()
+// 本地只想验证 release 产物时才显式放行：-PallowUnsignedRelease=true
+val allowUnsignedRelease =
+    (project.findProperty("allowUnsignedRelease") as String?)?.toBoolean() ?: false
+
 android {
     namespace = "com.huaxu.judging"
     compileSdk = flutter.compileSdkVersion
@@ -30,7 +35,7 @@ android {
     }
 
     signingConfigs {
-        if (keystoreProperties.isNotEmpty()) {
+        if (hasReleaseKeystore) {
             create("release") {
                 keyAlias = keystoreProperties["keyAlias"] as String
                 keyPassword = keystoreProperties["keyPassword"] as String
@@ -50,11 +55,30 @@ android {
 
     buildTypes {
         release {
-            signingConfig = if (keystoreProperties.isNotEmpty()) {
+            // 缺 keystore 时不再静默回退 debug 签名（复审 ZJ-12）：
+            // 这里仅给配置，真正的拦截放在 taskGraph.whenReady，避免拖垮 debug 构建。
+            signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
             }
+        }
+    }
+}
+
+gradle.taskGraph.whenReady {
+    val buildingRelease = allTasks.any { it.name.contains("Release") }
+    if (buildingRelease && !hasReleaseKeystore) {
+        if (allowUnsignedRelease) {
+            project.logger.warn(
+                "⚠ 未找到 android/key.properties：已按 -PallowUnsignedRelease=true " +
+                    "使用 debug 签名产出 release 包，该产物不可分发。"
+            )
+        } else {
+            throw GradleException(
+                "未找到 android/key.properties：release 构建必须使用正式签名。" +
+                    "请补齐 keystore 配置；仅本地验证时可显式传 -PallowUnsignedRelease=true。"
+            )
         }
     }
 }

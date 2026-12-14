@@ -18,6 +18,8 @@ jobs:
         with:
           flutter-version: '3.47.2'
           cache: true
+      - name: 版本口径一致性
+        run: python3 tools/check_version_consistency.py
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
@@ -37,6 +39,9 @@ jobs:
           flutter-version: '3.47.2'
           cache: true
       - run: flutter pub get
+      # Actions 里没有发布用 keystore，这里显式放行 debug 签名；
+      # 不放行时 Gradle 会直接失败（复审 ZJ-12）。该产物仅供内部验证，不可分发。
+      - run: echo "allowUnsignedRelease=true" >> android/gradle.properties
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
