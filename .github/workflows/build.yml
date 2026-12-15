@@ -43,7 +43,7 @@ jobs:
       # 不放行时 Gradle 会直接失败（复审 ZJ-12）。该产物仅供内部验证，不可分发。
       - run: echo "allowUnsignedRelease=true" >> android/gradle.properties
       - run: flutter build apk --release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: zhiji-apk
           path: build/app/outputs/flutter-apk/app-release.apk
