@@ -1508,7 +1508,6 @@ class AnniversaryCard extends StatelessWidget {
           Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => MilestoneBookPage(
-                merged: merged,
                 partnerName: sync.partnerName,
                 source: MilestoneBookSource.couple,
               ),

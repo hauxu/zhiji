@@ -69,11 +69,11 @@ flowchart LR
 
 | | 文件 | 体积 |
 |---|---|---|
-| **Android 7.0+** | [`zhiji-5.16.29.apk`](https://github.com/hauxu/zhiji/releases/download/v5.16.29/zhiji-5.16.29.apk) | ≈64 MB |
-| **Windows 免安装** | [`zhiji-v5.16.29-windows-portable.zip`](https://github.com/hauxu/zhiji/releases/download/v5.16.29/zhiji-v5.16.29-windows-portable.zip) | ≈38 MB |
-| **Windows 安装版** | [`zhiji-5.16.29-windows-setup.exe`](https://github.com/hauxu/zhiji/releases/download/v5.16.29/zhiji-5.16.29-windows-setup.exe) | ≈35 MB |
+| **Android 7.0+** | [`zhiji-5.16.33.apk`](https://github.com/hauxu/zhiji/releases/download/v5.16.33/zhiji-5.16.33.apk) | ≈64 MB |
+| **Windows 免安装** | [`zhiji-v5.16.33-windows-portable.zip`](https://github.com/hauxu/zhiji/releases/download/v5.16.33/zhiji-v5.16.33-windows-portable.zip) | ≈38 MB |
+| **Windows 安装版** | [`zhiji-5.16.33-windows-setup.exe`](https://github.com/hauxu/zhiji/releases/download/v5.16.33/zhiji-5.16.33-windows-setup.exe) | ≈35 MB |
 
-国内下载走 <https://www.huaxu.xin/zhiji/>，比 GitHub 快，包一模一样。每个发布都附带 `SHA256SUMS.txt`，下载后可自行核对。
+国内下载走 <https://www.huaxu.xin/zhiji/>，比 GitHub 快，包一模一样。自 v5.16.28 起每个发布都附带 `SHA256SUMS.txt`，下载后可自行核对。
 
 装好之后用应用内的「检查更新」就能升级，不用回来重新下载。
 
@@ -124,8 +124,10 @@ Windows 端换成 `flutter build windows --release`，产物在 `build/windows/x
 - 日记用恢复码派生的密钥加密；配对后的计划、清单、习惯、留言用双方协商出来的共享密钥加密，服务器只存密文
 - 明文只有邮箱、昵称、头像、公钥、设备名、纪念日日期
 - 日记图片与清单附件不离开本机
+- AI 识别默认关闭：只有你自己填了接口地址与 Key 并点「AI 识别」，输入文本才会发往该接口
+- 天气需要位置：优先设备定位（需授权），否则用 IP 粗定位，再把经纬度发给 Open-Meteo
 - 恢复码丢了日记就解不开；可以用本机数据重建一份备份，但请尽早把恢复码抄下来离线保存
-- 完整的收集范围、存储位置与删除方式见 [隐私政策](PRIVACY.md)
+- 完整的收集范围、存储位置、第三方请求与删除方式见 [隐私政策](PRIVACY.md)
 
 ## 常见问题
 
@@ -153,9 +155,9 @@ Android 7.0 及以上；Windows 提供安装版与免安装版两种。
 
 最近三个版本：
 
-- **v5.16.29** —— 计划页当备忘录用：没有日期的计划不再淹没在周视图里；内置 MCP 接口，本机智能体可读计划、清单、习惯、日记，默认只读
-- **v5.16.28** —— Windows 去掉系统标题栏，自绘标题栏与同一层材质
-- **v5.16.27** —— Windows 设置新增「浓度」：清透 / 标准 / 通透
+- **v5.16.33** —— Windows 顶栏底色按正文颜色反解，顶栏与正文的分带几乎不可见；标题栏与整体进一步融合
+- **v5.16.32** —— 顶栏分带修好：顶栏与正文看到同一块材质，底色跟随窗口上方的屏幕颜色
+- **v5.16.31** —— 修回毛玻璃：顶栏与正文重新透出材质；去掉 `WS_CAPTION`，材质铺满整窗
 
 完整记录见 [assets/CHANGELOG.md](assets/CHANGELOG.md)。
 

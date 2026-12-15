@@ -201,7 +201,7 @@ topmost=False
 | `zhiji-v5.16.28-windows-portable.zip` | 40,106,095 B | `f742a6e1949bf39bcbf73fdc7d315a4e7a5b4187000dc3893f8cf792429441ae` |
 | `zhiji-5.16.28-windows-setup.exe` | 36,250,994 B | `79a21de2cb33b93c73a74681a47e5fbe972881ef86d20db37f3a3ff75a9fa87f` |
 
-分发渠道：GitHub Releases（`v5.16.28`）、官网 `huaxu.xin/zhiji`、服务端 OTA 接口 `/var/lib/goalday-sync/apk/version.json`。
+分发渠道：GitHub Releases（`v5.16.28`）、官网 `huaxu.xin/zhiji`、服务端 OTA 接口 `<服务端数据目录>/apk/version.json`。
 
 ---
 

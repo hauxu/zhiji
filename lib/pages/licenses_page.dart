@@ -36,6 +36,9 @@ const List<(String, String, String, String)> _kLicenses = [
   ('MIT', 'lunar', '农历日期换算', '6tail'),
   ('MIT', 'audioplayers', '提示音播放', 'Blue Fire'),
   ('MIT', 'geolocator', '天气精确定位', 'Baseflow'),
+  ('MIT', 'flutter_acrylic', 'Windows 毛玻璃 / 亚克力材质', 'Hitesh Kumar Saini'),
+  ('MIT', 'tray_manager', 'Windows 托盘图标与菜单', 'LeanFlutter'),
+  ('MIT', 'launch_at_startup', 'Windows 开机自动启动', 'LeanFlutter'),
 ];
 
 const Map<String, String> _kLicenseNotes = {

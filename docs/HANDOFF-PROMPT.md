@@ -3,7 +3,7 @@
 ---
 
 你要接手一个叫「之计」的 Flutter 项目（情侣手帐：计划 / 清单 / 习惯 / 日记 / 倒数本 / 情侣同步）。
-工作目录就是当前目录，代码在 `F:\workspace\zcode\goalday`（如果换机器，先 `git clone https://github.com/hauxu/zhiji`）。
+工作目录就是当前目录，代码在 `<本机工作副本路径>`（如果换机器，先 `git clone https://github.com/hauxu/zhiji`）。
 
 ## 第一步：先把这几份读完再动手
 
@@ -18,10 +18,10 @@
 ## 环境（Windows）
 
 ```powershell
-$env:JAVA_HOME    = 'D:\dev\jdk-17.0.20.1+1'
-$env:ANDROID_HOME = 'D:\dev\android-sdk'
-$env:PUB_CACHE    = 'D:\dev\pub-cache'
-$env:PATH         = 'D:\dev\flutter\bin;' + $env:PATH
+$env:JAVA_HOME    = '<本机 JDK 17 目录>'
+$env:ANDROID_HOME = '<本机 Android SDK 目录>'
+$env:PUB_CACHE    = '<本机 pub cache 目录>'
+$env:PATH         = '<本机 Flutter bin>;' + $env:PATH
 ```
 
 | 用途 | 命令 |
@@ -30,7 +30,7 @@ $env:PATH         = 'D:\dev\flutter\bin;' + $env:PATH
 | 测试 | `flutter test --no-pub`（当前 130 条，必须全过） |
 | 打 Android 包 | `powershell -File build_local.ps1 apk`（该文件不入库，用仓库里的 `build_local.ps1.example`） |
 | 打 Windows | `flutter build windows --release` |
-| 打包 + 安装包 | `powershell -File tools/package_windows.ps1 -AppKey <KEY> -SyncHost <IP> -CertSha256 <指纹>`；安装包用 `D:\dev\inno\ISCC.exe windows\setup.iss` |
+| 打包 + 安装包 | `powershell -File tools/package_windows.ps1 -AppKey <KEY> -SyncHost <IP> -CertSha256 <指纹>`；安装包用 `<Inno Setup 安装目录>\ISCC.exe windows\setup.iss` |
 
 ## 硬约束（改坏了会出事）
 
@@ -46,8 +46,8 @@ $env:PATH         = 'D:\dev\flutter\bin;' + $env:PATH
 1. 改版本号三处 + `assets/CHANGELOG.md` 加 `## vX.Y.Z`
 2. `flutter analyze` + `flutter test` 全绿
 3. 构建 APK / Windows 包 / 安装包
-4. 上传：官网 `/www/wwwroot/www.huaxu.xin/_site/zhiji/`、服务端 `/var/lib/goalday-sync/apk/version.json`（含 file / fileWindows / sha256 / notes）
-5. GitHub Release（走代理 `http://127.0.0.1:7897`，大文件要 `--retry`、`-m 1800`）
+4. 上传：官网 `<站点根目录>/zhiji/`、服务端 `<服务端数据目录>/apk/version.json`（含 file / fileWindows / sha256 / notes）
+5. GitHub Release（直连不稳时走本地代理，大文件要 `--retry`、`-m 1800`）
 
 ## 当前状态（5.16.33）
 
