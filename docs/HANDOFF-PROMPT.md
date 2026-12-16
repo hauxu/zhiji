@@ -27,7 +27,7 @@ $env:PATH         = '<本机 Flutter bin>;' + $env:PATH
 | 用途 | 命令 |
 |---|---|
 | 静态检查 | `flutter analyze`（必须 0 issue） |
-| 测试 | `flutter test --no-pub`（当前 130 条，必须全过） |
+| 测试 | `flutter test --no-pub`（数量以仓库当前实际结果为准，必须全过） |
 | 打 Android 包 | `powershell -File build_local.ps1 apk`（该文件不入库，用仓库里的 `build_local.ps1.example`） |
 | 打 Windows | `flutter build windows --release` |
 | 打包 + 安装包 | `powershell -File tools/package_windows.ps1 -AppKey <KEY> -SyncHost <IP> -CertSha256 <指纹>`；安装包用 `<Inno Setup 安装目录>\ISCC.exe windows\setup.iss` |
