@@ -54,7 +54,7 @@ Future<void> maintenanceTickEntry(int id, Map<String, dynamic> params) async {
     force: true,
     taskEnabled: prefs.getBool('gd2_sw_task') ?? true,
     milestoneEnabled: prefs.getBool('gd2_sw_ms') ?? true,
-    habitEnabled: prefs.getBool('gd2_sw_habit') ?? false,
+    habitEnabled: prefs.getBool('gd2_sw_habit') ?? true,
     partnerMilestones: partnerMilestones,
   );
 }
@@ -141,7 +141,7 @@ class Reminders {
       {bool force = false,
       bool taskEnabled = true,
       bool milestoneEnabled = true,
-      bool habitEnabled = false,
+      bool habitEnabled = true,
       Iterable<Milestone> partnerMilestones = const []}) async {
     await initTimezones();
     debugPrint('[reminders] rescheduleAll force=$force tzReady=$_tzReady task=$taskEnabled ms=$milestoneEnabled habit=$habitEnabled');
