@@ -164,6 +164,13 @@ Future<void> installReadyPackage(BuildContext context) async {
       final destPath =
           '${File(path).parent.path}${Platform.pathSeparator}'
           'zhiji-${version.isEmpty ? 'update' : version}';
+      // 解压前先校验归档条目：越界路径、绝对路径/盘符、链接条目一律中止；
+      // 校验失败不删除已存在的旧版本目录。
+      final invalid = await _validateArchivePackage(path, destPath);
+      if (invalid != null) {
+        showTopToast(invalid);
+        return;
+      }
       final destDir = Directory(destPath);
       if (destDir.existsSync()) {
         destDir.deleteSync(recursive: true);
@@ -186,6 +193,57 @@ Future<void> installReadyPackage(BuildContext context) async {
   } catch (e) {
     showTopToast('安装更新失败：$e');
   }
+}
+
+/// 便携版更新包解压前校验：列出归档条目并拒绝越界路径、绝对路径/盘符
+/// 以及符号链接/硬链接条目。返回 null 表示通过；否则返回中文错误说明。
+Future<String?> _validateArchivePackage(String archivePath, String destPath) async {
+  final list = await Process.run('tar', ['-tf', archivePath]);
+  if (list.exitCode != 0) return '更新包无法列出条目，可能已损坏';
+  // -tvf 输出首字符标识条目类型：l=符号链接，h=硬链接，链接条目一律拒绝。
+  final verbose = await Process.run('tar', ['-tvf', archivePath]);
+  if (verbose.exitCode != 0) return '更新包无法读取条目类型，可能已损坏';
+  final hasLink = verbose.stdout
+      .toString()
+      .split('\n')
+      .any((l) =>
+          l.trim().isNotEmpty && (l.startsWith('l') || l.startsWith('h')));
+  if (hasLink) return '更新包包含链接条目，已中止安装';
+
+  final destRoot = _normalizeDirKey(destPath);
+  for (final raw in list.stdout.toString().split('\n')) {
+    final problem = _validateArchiveEntry(raw.trim(), destRoot);
+    if (problem != null) return problem;
+  }
+  return null;
+}
+
+/// 目录路径归一化：分隔符统一为 `/` 并小写，用于大小写不敏感的包含判断。
+String _normalizeDirKey(String p) =>
+    p.replaceAll('\\', '/').replaceAll(RegExp('/+'), '/').toLowerCase();
+
+/// 逐条校验归档条目；返回 null 表示落在目标目录内、路径合法。
+String? _validateArchiveEntry(String entry, String destRoot) {
+  if (entry.isEmpty) return null;
+  final normalized = entry.replaceAll('\\', '/');
+  if (normalized.startsWith('/')) return '更新包含绝对路径条目，已中止安装';
+  if (RegExp(r'^[A-Za-z]:').hasMatch(normalized)) {
+    return '更新包含盘符路径条目，已中止安装';
+  }
+  final rel = <String>[];
+  for (final seg in normalized.split('/')) {
+    if (seg.isEmpty || seg == '.') continue;
+    if (seg == '..') return '更新包含越界路径（..），已中止安装';
+    rel.add(seg);
+  }
+  if (rel.isEmpty) return null;
+  // 根路径带分隔符前缀，避免「zhiji-5.16.33」前缀误伤同级目录「zhiji-5.16.33-evil」。
+  final rootPrefix = destRoot.endsWith('/') ? destRoot : '$destRoot/';
+  final target = '$rootPrefix${rel.join('/')}';
+  if (!target.startsWith(rootPrefix)) {
+    return '更新包条目越出目标目录，已中止安装';
+  }
+  return null;
 }
 
 Future<bool> _autoUpdateEnabled() async {

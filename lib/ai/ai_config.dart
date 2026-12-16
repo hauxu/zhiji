@@ -19,6 +19,9 @@ class AiConfig {
   /// 默认模型名（千问 3.8 Flash）。
   static const defaultModel = 'qwen3.8-flash';
 
+  /// 端点 scheme 受限提示（测试连接、保存校验与设置页共用）。
+  static const schemeHint = '仅支持 https 端点（本机回环地址除外）';
+
   static const _kEnabled = 'gd2_ai_enabled';
   static const _kBaseUrl = 'gd2_ai_base_url';
   static const _kModel = 'gd2_ai_model';
@@ -43,6 +46,7 @@ class AiConfig {
   /// chat/completions 的完整端点；地址非法时返回 null。
   ///
   /// 允许 baseUrl 以 `/` 结尾，也兼容用户直接粘贴完整端点。
+  /// 只允许 https；本机回环地址（localhost/127.0.0.1/::1）作为调试例外。
   Uri? get endpoint {
     var base = baseUrl.trim();
     while (base.endsWith('/')) {
@@ -54,8 +58,16 @@ class AiConfig {
         : '$base/chat/completions';
     final uri = Uri.tryParse(full);
     if (uri == null || uri.host.isEmpty) return null;
-    if (uri.scheme != 'http' && uri.scheme != 'https') return null;
+    if (!_isEndpointSchemeAllowed(uri)) return null;
     return uri;
+  }
+
+  /// 端点 scheme 白名单：https 全局放行；http 仅本机回环调试例外。
+  static bool _isEndpointSchemeAllowed(Uri uri) {
+    if (uri.scheme == 'https') return true;
+    if (uri.scheme != 'http') return false;
+    final host = uri.host.toLowerCase();
+    return host == 'localhost' || host == '127.0.0.1' || host == '::1';
   }
 
   /// 进程内缓存：UI 的 build 只读这里，不要在 build 里读 prefs。

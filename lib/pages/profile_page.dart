@@ -1564,8 +1564,12 @@ class _AiSettingsSheetState extends State<_AiSettingsSheet> {
     final cfg = _draft;
     await cfg.save();
     if (!mounted) return;
-    if (cfg.enabled && (cfg.endpoint == null || cfg.apiKey.isEmpty)) {
-      showTopToast('已保存；启用 AI 还需要接口地址与 API Key');
+    if (cfg.enabled && cfg.endpoint == null) {
+      showTopToast(AiConfig.schemeHint);
+      return;
+    }
+    if (cfg.enabled && cfg.apiKey.isEmpty) {
+      showTopToast('已保存；启用 AI 还需要 API Key');
       return;
     }
     Navigator.of(context).pop();
@@ -1620,7 +1624,8 @@ class _AiSettingsSheetState extends State<_AiSettingsSheet> {
                 decoration: const InputDecoration(
                   labelText: '接口地址',
                   hintText: AiConfig.defaultBaseUrl,
-                  helperText: 'OpenAI 兼容 baseUrl，不用写 /chat/completions',
+                  helperText:
+                      'OpenAI 兼容 baseUrl，不用写 /chat/completions；仅支持 https（本机回环除外）',
                   helperMaxLines: 2,
                 ),
               ),

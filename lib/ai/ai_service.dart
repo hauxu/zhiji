@@ -203,8 +203,7 @@ class AiService {
       apiKey: apiKey,
     );
     if (probe.endpoint == null) {
-      return const AiTestResult.failure(
-          '接口地址格式不正确，需要以 http:// 或 https:// 开头');
+      return const AiTestResult.failure(AiConfig.schemeHint);
     }
     try {
       final json = await _chatCompletion(
@@ -275,8 +274,7 @@ class AiService {
   }) async {
     final endpoint = config.endpoint;
     if (endpoint == null) {
-      throw const _AiRequestException(
-          '接口地址格式不正确，需要以 http:// 或 https:// 开头');
+      throw const _AiRequestException(AiConfig.schemeHint);
     }
     final client = HttpClient()..connectionTimeout = connectTimeout;
     try {
