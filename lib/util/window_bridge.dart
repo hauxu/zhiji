@@ -72,13 +72,8 @@ class WindowBridge {
   static Future<void> extendFrame() async {
     if (!Platform.isWindows) return;
     try {
-      final f = File('F:/workspace/zcode/goalday/.localtest/bridge.log');
-      f.writeAsStringSync('extendFrame;', mode: FileMode.append);
       await _channel.invokeMethod<bool>('extendFrame', true);
-    } catch (e) {
-      final f = File('F:/workspace/zcode/goalday/.localtest/bridge.log');
-      f.writeAsStringSync('ERR;', mode: FileMode.append);
-    }
+    } catch (_) {}
   }
 
   /// 按窗口上方的屏幕颜色设置顶栏底色，让顶栏与材质融在一起。

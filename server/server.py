@@ -226,7 +226,7 @@ def _verify_password(rec, password: str) -> bool:
             return secrets.compare_digest(dk, hash_hex)
         except Exception:
             return False
-    return _hash(rec.get("salt", ""), password) == stored
+    return secrets.compare_digest(_hash(rec.get("salt", ""), password), stored)
 
 
 def _prehash_register(payload):
@@ -1504,17 +1504,12 @@ def api_add_comment(p, ip):
     }
     room["comments"].append(comment)
     _trim_room_history(room, "comments", MAX_COMMENTS, MAX_ROOM_COMMENT_BYTES)
-    # 加密的评价服务端读不到正文，系统消息只记录「谁评价了哪一类」，
-    # 具体内容由客户端用共享密钥解开后自行展示。
-    if enc:
-        if comment["kind"] == "emoji":
-            sys_text = f"{by_name} {comment['emoji'] or '❤️'} 了你的{kind_label}"
-        else:
-            sys_text = f"{by_name} 评价了你的{kind_label}"
-    elif comment["kind"] == "emoji":
-        sys_text = f"{by_name} {comment['emoji'] or '❤️'} 了你的{kind_label}「{title}」"
+    # 系统消息只记录「谁评价了哪一类」，不嵌入评价标题或正文；
+    # 具体内容由双方客户端用共享密钥解开后自行展示。
+    if comment["kind"] == "emoji":
+        sys_text = f"{by_name} {comment['emoji'] or '❤️'} 了你的{kind_label}"
     else:
-        sys_text = f"{by_name} 评价了你的{kind_label}「{title}」：{comment['text']}"
+        sys_text = f"{by_name} 评价了你的{kind_label}"
     room["messages"].append({
         "id": uuid.uuid4().hex,
         "byAccountId": aid,
@@ -1535,6 +1530,9 @@ def api_send_message(p, ip):
     room = room_of_account(aid)
     if not room:
         raise ApiError("还没有绑定情侣")
+    # 留言必须以共享密钥加密传输；明文一律拒绝（客户端无密钥时本就不发）。
+    if not (p.get("enc") is True):
+        raise ApiError("消息必须加密传输")
     text = str(p.get("text", "")).strip()
     enc = p.get("enc") is True
     limit = MAX_ENC_TEXT if enc else MAX_MSG_TEXT

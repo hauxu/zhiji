@@ -39,7 +39,7 @@
     "zhiji": {
       "command": "dart",
       "args": [
-        "run", "F:/workspace/zcode/goalday/tools/mcp_stdio_bridge.dart",
+        "run", "<repo>/tools/mcp_stdio_bridge.dart",
         "--url", "http://127.0.0.1:8787/mcp",
         "--token", "<TOKEN>"
       ]

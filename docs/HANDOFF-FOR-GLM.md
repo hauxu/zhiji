@@ -64,7 +64,7 @@ $env:PATH        = '<本机 Flutter bin>;' + $env:PATH
 | 用途 | 命令 |
 |---|---|
 | 静态检查 | `flutter analyze`（必须 0 issue） |
-| 单元/组件测试 | `flutter test --no-pub`（当前 115 个，必须全过） |
+| 单元/组件测试 | `flutter test --no-pub`（测试数量以仓库当前实际结果为准，必须全过） |
 | 打 Android 包 | `powershell -File build_local.ps1 apk`（内含四个 `--dart-define`，该文件不入库） |
 | 打 Windows | `flutter build windows --release` |
 | 打便携包 + 安装包 | `powershell -File tools/package_windows.ps1 -AppKey <GD_APP_KEY> -SyncHost <IP> -CertSha256 <指纹>` |
