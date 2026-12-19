@@ -173,12 +173,12 @@ Future<void> showRecoverySetupFlow(BuildContext context) async {
       title: const Text('生成并保存恢复码'),
       content: Text(
         has
-            ? '恢复码只在生成时显示一次，App 不保存明文；'
+            ? '恢复码只显示一次，App 不保存明文；'
                   '没保存可点「重新生成」（旧码失效）。'
-            : '开启备份加密需要一个 16 组的数字恢复码：\n\n'
-                  '· 备份内容以 AES-256-GCM 加密，密钥由恢复码派生，不经过服务器\n'
-                  '· 恢复码是换机或卸载后找回云端备份的唯一方式\n'
-                  '· 生成后请立即下载保存',
+            : '生成 16 组数字恢复码，用于加密备份：\n\n'
+                  '· 备份用 AES-256-GCM 加密，密钥由恢复码派生，不上传服务器\n'
+                  '· 换机或卸载后，这是找回云端备份的唯一方式\n'
+                  '· 生成后请立即保存',
         style: const TextStyle(fontSize: 13, height: 1.5),
       ),
       actionsAlignment: MainAxisAlignment.center,
@@ -202,10 +202,7 @@ Future<void> showRecoverySetupFlow(BuildContext context) async {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('重新生成恢复码？'),
-        content: const Text(
-          '旧恢复码立即失效；本机保留上一把密钥用于迁移，'
-          '其它设备需用新恢复码解锁',
-        ),
+        content: const Text('旧恢复码立即失效；其它设备需用新恢复码解锁'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),

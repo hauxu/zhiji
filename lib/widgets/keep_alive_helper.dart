@@ -132,7 +132,7 @@ Future<void> openVendorBackgroundSettings(
 
 /// 「后台与提醒适配」设置弹层：按品牌给保活引导，附自启动深链入口。
 Future<void> showKeepAliveGuideSheet(BuildContext context, String brand) async {
-  final hint = vendorAutostartHint(brand) ?? '本机无需额外设置，通知与保活按原生行为工作';
+  final hint = vendorAutostartHint(brand) ?? '无需额外设置';
   final scheme = Theme.of(context).colorScheme;
   await showM3Sheet<void>(
     context: context,

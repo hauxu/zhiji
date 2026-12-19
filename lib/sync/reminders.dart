@@ -13,7 +13,9 @@ import '../data/models.dart';
 import '../data/store.dart';
 import '../util/dates.dart';
 import 'couple_models.dart';
+
 import 'package:flutter/foundation.dart';
+
 import 'focus_island.dart';
 import 'notify.dart';
 import '../util/native_share.dart';
@@ -45,7 +47,8 @@ Future<void> maintenanceTickEntry(int id, Map<String, dynamic> params) async {
   if (partnerRaw != null && partnerRaw.isNotEmpty) {
     try {
       final partner = PartnerData.fromJson(
-          Map<String, dynamic>.from(jsonDecode(partnerRaw) as Map));
+        Map<String, dynamic>.from(jsonDecode(partnerRaw) as Map),
+      );
       partnerMilestones = partner.data.milestones;
     } catch (_) {}
   }
@@ -117,7 +120,9 @@ class Reminders {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setStringList(
-          'gd2_reminder_ids', _scheduled.map((i) => '$i').toList());
+        'gd2_reminder_ids',
+        _scheduled.map((i) => '$i').toList(),
+      );
     } catch (_) {}
   }
 
@@ -137,14 +142,18 @@ class Reminders {
     } catch (_) {}
   }
 
-  static Future<void> rescheduleAll(AppStore store,
-      {bool force = false,
-      bool taskEnabled = true,
-      bool milestoneEnabled = true,
-      bool habitEnabled = true,
-      Iterable<Milestone> partnerMilestones = const []}) async {
+  static Future<void> rescheduleAll(
+    AppStore store, {
+    bool force = false,
+    bool taskEnabled = true,
+    bool milestoneEnabled = true,
+    bool habitEnabled = true,
+    Iterable<Milestone> partnerMilestones = const [],
+  }) async {
     await initTimezones();
-    debugPrint('[reminders] rescheduleAll force=$force tzReady=$_tzReady task=$taskEnabled ms=$milestoneEnabled habit=$habitEnabled');
+    debugPrint(
+      '[reminders] rescheduleAll force=$force tzReady=$_tzReady task=$taskEnabled ms=$milestoneEnabled habit=$habitEnabled',
+    );
     if (!_tzReady) return;
     if (!taskEnabled && !milestoneEnabled && !habitEnabled) {
       await cancelPending();
@@ -157,7 +166,10 @@ class Reminders {
     if (taskEnabled) _taskPending(store, base, pending);
     if (milestoneEnabled) {
       _milestonePending(
-          [...store.data.milestones, ...partnerMilestones], base, pending);
+        [...store.data.milestones, ...partnerMilestones],
+        base,
+        pending,
+      );
     }
     if (habitEnabled) {
       for (final h in store.data.habits) {
@@ -172,7 +184,8 @@ class Reminders {
     try {
       final canExact = await Notify.instance.plugin
           .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>()
+            AndroidFlutterLocalNotificationsPlugin
+          >()
           ?.canScheduleExactNotifications();
       if (canExact == false) {
         scheduleMode = AndroidScheduleMode.inexactAllowWhileIdle;
@@ -183,17 +196,19 @@ class Reminders {
     // 判定只读 prefs 缓存，后台维护闹钟的 isolate 没有插件通道，
     // 且岛闹钟由原生清单独立存活，重排时无需（也无法）触碰。
     final prefs = await SharedPreferences.getInstance();
-    final islandOn = Platform.isAndroid &&
+    final islandOn =
+        Platform.isAndroid &&
         (prefs.getBool('gd2_island_enabled') ?? false) &&
         (prefs.getBool('gd2_island_usable') ?? false);
 
     // 排程签名：内容与配置没变就不重排，避免每次启动/数据防抖都全量打翻系统闹钟。
-    final sig = _signature(
-        pending, habitDefs, scheduleMode, islandOn);
+    final sig = _signature(pending, habitDefs, scheduleMode, islandOn);
     final stored = prefs.getString(_sigKey);
     // 签名一致即跳过重排（_scheduled 为空的正经场景：确实没有可排提醒）。
     final sigUnchanged = !force && stored != null && stored == sig;
-    debugPrint('[reminders] sig=${sig.substring(0, 8)} stored=${stored?.substring(0, 8) ?? "null"} unchanged=$sigUnchanged');
+    debugPrint(
+      '[reminders] sig=${sig.substring(0, 8)} stored=${stored?.substring(0, 8) ?? "null"} unchanged=$sigUnchanged',
+    );
     if (sigUnchanged) {
       await _scheduleMaintenance();
       return;
@@ -232,8 +247,14 @@ class Reminders {
         final hh = int.tryParse(parts[0]);
         final mm = parts.length == 2 ? int.tryParse(parts[1]) : null;
         if (hh == null || mm == null) continue;
-        var when =
-            tz.TZDateTime(tz.local, base.year, base.month, base.day, hh, mm);
+        var when = tz.TZDateTime(
+          tz.local,
+          base.year,
+          base.month,
+          base.day,
+          hh,
+          mm,
+        );
         if (!when.isAfter(tz.TZDateTime.now(tz.local))) {
           when = when.add(const Duration(days: 1));
         }
@@ -264,9 +285,7 @@ class Reminders {
             day = day.add(const Duration(days: 1));
             placed++;
           }
-        } while (!habitDailyRepeat &&
-            placed < 7 &&
-            nextId < habitBudget);
+        } while (!habitDailyRepeat && placed < 7 && nextId < habitBudget);
       }
     }
 
@@ -362,10 +381,11 @@ class Reminders {
 
   /// 排程签名：任一提醒的内容/时间/开关/模式变化都会改变签名。
   static String _signature(
-      List<_Pending> pending,
-      List<({String key, String name, String time})> habitDefs,
-      AndroidScheduleMode scheduleMode,
-      bool islandOn) {
+    List<_Pending> pending,
+    List<({String key, String name, String time})> habitDefs,
+    AndroidScheduleMode scheduleMode,
+    bool islandOn,
+  ) {
     final parts = <String>[
       tz.local.name,
       scheduleMode.toString(),
@@ -393,7 +413,8 @@ class Reminders {
     try {
       final canExact = await Notify.instance.plugin
           .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>()
+            AndroidFlutterLocalNotificationsPlugin
+          >()
           ?.canScheduleExactNotifications();
       if (canExact == false) exact = false;
     } catch (_) {}
@@ -422,7 +443,10 @@ class Reminders {
   }
 
   static void _taskPending(
-      AppStore store, DateTime base, List<_Pending> pending) {
+    AppStore store,
+    DateTime base,
+    List<_Pending> pending,
+  ) {
     for (var offset = 0; offset <= 7; offset++) {
       final day = base.add(Duration(days: offset));
       for (final task in store.data.tasks) {
@@ -459,8 +483,22 @@ class Reminders {
             final eh = int.tryParse(ep[0]);
             final em = int.tryParse(ep[1]);
             if (sh != null && sm != null && eh != null && em != null) {
-              liveStart = tz.TZDateTime(tz.local, day.year, day.month, day.day, sh, sm);
-              liveEnd = tz.TZDateTime(tz.local, day.year, day.month, day.day, eh, em);
+              liveStart = tz.TZDateTime(
+                tz.local,
+                day.year,
+                day.month,
+                day.day,
+                sh,
+                sm,
+              );
+              liveEnd = tz.TZDateTime(
+                tz.local,
+                day.year,
+                day.month,
+                day.day,
+                eh,
+                em,
+              );
               if (!liveEnd.isAfter(liveStart)) {
                 liveStart = null;
                 liveEnd = null;
@@ -471,7 +509,8 @@ class Reminders {
         pending.add((
           time: local,
           title: '计划提醒 · ${_dayLabel(day)}',
-          body: '${task.timeLabel.isEmpty ? '' : '${task.timeLabel}  '}'
+          body:
+              '${task.timeLabel.isEmpty ? '' : '${task.timeLabel}  '}'
               '${task.title}',
           milestone: false,
           // 岛倒计时目标 = 任务开始时刻。
@@ -487,15 +526,21 @@ class Reminders {
           final em = int.tryParse(ep[1]);
           if (ep.length == 2 && eh != null && em != null) {
             final endAt = tz.TZDateTime(
-                tz.local, day.year, day.month, day.day, eh, em);
-            final due =
-                endAt.subtract(Duration(minutes: task.remindBefore));
+              tz.local,
+              day.year,
+              day.month,
+              day.day,
+              eh,
+              em,
+            );
+            final due = endAt.subtract(Duration(minutes: task.remindBefore));
             if (!due.isBefore(tz.TZDateTime.now(tz.local)) &&
                 pending.length < _maxPending) {
               pending.add((
                 time: due,
                 title: '计划即将结束 · ${_dayLabel(day)}',
-                body: '${task.timeLabel.isEmpty ? '' : '${task.timeLabel}  '}'
+                body:
+                    '${task.timeLabel.isEmpty ? '' : '${task.timeLabel}  '}'
                     '${task.title}',
                 milestone: false,
                 // 岛倒计时目标 = 任务结束时刻。
@@ -511,11 +556,16 @@ class Reminders {
 
     // 本周内完成的无日期任务：周日 20:00 提醒未完成数量。
     final weekStart = weekStartOf(base);
-    final unfinished =
-        store.weekTasks().where((t) => !t.done).length;
+    final unfinished = store.weekTasks().where((t) => !t.done).length;
     final sunday = weekStart.add(const Duration(days: 6));
-    final sundayTime = tz.TZDateTime(tz.local, sunday.year, sunday.month,
-        sunday.day, 20, 0);
+    final sundayTime = tz.TZDateTime(
+      tz.local,
+      sunday.year,
+      sunday.month,
+      sunday.day,
+      20,
+      0,
+    );
     if (unfinished > 0 && sundayTime.isAfter(tz.TZDateTime.now(tz.local))) {
       pending.add((
         time: sundayTime,
@@ -532,7 +582,10 @@ class Reminders {
   /// 每年重复的条目只排下一次周年；应用重启或数据变化会整体重排。
   /// 多档提醒各排一条；提前量已错过时退回当天的提醒。
   static void _milestonePending(
-      List<Milestone> all, DateTime base, List<_Pending> pending) {
+    List<Milestone> all,
+    DateTime base,
+    List<_Pending> pending,
+  ) {
     for (final m in all) {
       if (m.date.length != 10) continue;
       final offsets = m.reminds.toSet().toList()..sort();
@@ -543,7 +596,14 @@ class Reminders {
         if (pending.length >= _maxPending) return;
         var off = daysBefore;
         var when = next.subtract(Duration(days: off));
-        var at = tz.TZDateTime(tz.local, when.year, when.month, when.day, 9, 30);
+        var at = tz.TZDateTime(
+          tz.local,
+          when.year,
+          when.month,
+          when.day,
+          9,
+          30,
+        );
         if (!at.isAfter(tz.TZDateTime.now(tz.local)) && off > 0) {
           off = 0;
           at = tz.TZDateTime(tz.local, next.year, next.month, next.day, 9, 30);
@@ -553,11 +613,17 @@ class Reminders {
         pending.add((
           time: at,
           title: off > 0 ? '「${m.title}」还有 $off 天' : '「${m.title}」就是今天',
-          body: off > 0 ? '倒数日快到了，提前准备一下吧' : '记得和 TA 说一声',
+          body: off > 0 ? '倒数日快到了' : '记得和 TA 说一声',
           milestone: true,
           // 岛倒计时目标 = 倒数日当天 09:30。
           target: tz.TZDateTime(
-              tz.local, next.year, next.month, next.day, 9, 30),
+            tz.local,
+            next.year,
+            next.month,
+            next.day,
+            9,
+            30,
+          ),
           liveStart: null,
           liveEnd: null,
         ));

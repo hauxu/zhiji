@@ -58,7 +58,9 @@ class Updater {
 
   /// 本地已有完整且校验通过的包时直接复用（避免重复下载大文件）。
   static Future<String?> findVerifiedPackage(
-      String file, String expectedSha256) async {
+    String file,
+    String expectedSha256,
+  ) async {
     if (expectedSha256.isEmpty) return null;
     try {
       final safeName = safeNameOf(file);
@@ -106,13 +108,39 @@ class Updater {
       resumeFrom = part.lengthSync();
     }
     final req = await _client
-        .getUrl(Uri.parse(
-            'https://${SyncConfig.effectiveHost}:${SyncConfig.port}/apk/$safeName'))
+        .getUrl(
+          Uri.parse(
+            'https://${SyncConfig.effectiveHost}:${SyncConfig.port}/apk/$safeName',
+          ),
+        )
         .timeout(const Duration(seconds: 20));
     if (resumeFrom > 0) {
       req.headers.set('Range', 'bytes=$resumeFrom-');
     }
     final res = await req.close().timeout(const Duration(minutes: 10));
+    if (resumeFrom > 0 && res.statusCode == 416) {
+      // 本地 .part 已经完整（上次下载完成但没来得及改名），直接校验.
+      await res.drain<void>();
+      if (expectedSha256 == null || expectedSha256.isEmpty) {
+        throw SyncException('更新包缺少校验信息，已放弃安装');
+      }
+      final digest = await _sha256Of(partPath);
+      if (digest == expectedSha256) {
+        final target = File(finalPath);
+        if (target.existsSync()) {
+          try {
+            target.deleteSync();
+          } catch (_) {}
+        }
+        await part.rename(finalPath);
+        return finalPath;
+      }
+      // 校验不通过：删掉坏的 .part，重下一次。
+      try {
+        part.deleteSync();
+      } catch (_) {}
+      return download(file, onProgress, expectedSha256: expectedSha256);
+    }
     if (resumeFrom > 0 && res.statusCode == 206) {
       // 续传：保留 .part 继续追加。
     } else if (res.statusCode == 200) {
@@ -121,15 +149,14 @@ class Updater {
     } else {
       throw SyncException('下载失败（${res.statusCode}）');
     }
-    final total = res.contentLength > 0
-        ? res.contentLength + resumeFrom
-        : -1;
+    final total = res.contentLength > 0 ? res.contentLength + resumeFrom : -1;
     IOSink? sink;
     var received = resumeFrom;
     var cancelled = false;
     try {
       sink = part.openWrite(
-          mode: resumeFrom > 0 ? FileMode.append : FileMode.write);
+        mode: resumeFrom > 0 ? FileMode.append : FileMode.write,
+      );
       // 任意 30 秒没有新数据即视为连接停滞，避免弱网下无限挂起。
       await for (final chunk in res.timeout(const Duration(seconds: 30))) {
         received += chunk.length;
@@ -166,13 +193,19 @@ class Updater {
     final digest = await _sha256Of(partPath);
     if (digest != expectedSha256) {
       // 校验失败立即删包（.part 与成品都删），不给安装流程机会。
-      try { part.deleteSync(); } catch (_) {}
-      try { File(finalPath).deleteSync(); } catch (_) {}
+      try {
+        part.deleteSync();
+      } catch (_) {}
+      try {
+        File(finalPath).deleteSync();
+      } catch (_) {}
       throw SyncException('更新包校验失败，已放弃安装');
     }
     final target = File(finalPath);
     if (target.existsSync()) {
-      try { target.deleteSync(); } catch (_) {}
+      try {
+        target.deleteSync();
+      } catch (_) {}
     }
     await part.rename(finalPath);
     return finalPath;

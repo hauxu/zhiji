@@ -27,7 +27,8 @@ Future<void> deleteAttachQuietly(String? path, String subdir) async {
   try {
     final docs = await getApplicationDocumentsDirectory();
     final prefix = '${docs.path}${Platform.pathSeparator}$subdir';
-    if (!path.startsWith(prefix)) return;
+    final sep = Platform.pathSeparator;
+    if (!path.startsWith('$prefix$sep')) return;
     final f = File(path);
     if (f.existsSync()) f.deleteSync();
   } catch (_) {}

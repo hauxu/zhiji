@@ -85,12 +85,11 @@ class _HomeShellState extends State<HomeShell> {
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('让通知栏保持干净'),
+        title: const Text('关闭后台连接提示'),
         content: const Text(
-          '为了退后台也能即时收到 TA 的消息，App 需要保持一条后台连接，'
-          '系统会要求显示一条静默提示。\n\n'
-          '点「去隐藏」在系统设置里把它关掉即可，之后通知栏不会再有它，'
-          '消息照常即时送达。',
+          '为了退后台也能及时收到 TA 的消息，应用会保持一条后台连接，'
+          '系统会显示一条静默通知。\n\n'
+          '点「去隐藏」在系统设置里关闭这条通知即可，消息仍会正常送达。',
         ),
         actions: [
           TextButton(

@@ -29,7 +29,11 @@ class McpServer {
   int? get port => _port;
 
   /// 按当前设置启动或停止。返回错误文案，成功返回 null。
-  Future<String?> syncWith(AppStore store, SyncService sync, String version) async {
+  Future<String?> syncWith(
+    AppStore store,
+    SyncService sync,
+    String version,
+  ) async {
     _store = store;
     _sync = sync;
     _version = version;
@@ -64,9 +68,12 @@ class McpServer {
       server.autoCompress = false;
       _server = server;
       _port = server.port;
-      server.listen(_handle, onError: (Object e) {
-        McpAudit.add('server', ok: false, note: '$e');
-      });
+      server.listen(
+        _handle,
+        onError: (Object e) {
+          McpAudit.add('server', ok: false, note: '$e');
+        },
+      );
       McpAudit.add('server', note: 'listen 127.0.0.1:${server.port}');
       return null;
     } on SocketException catch (e) {
@@ -107,6 +114,16 @@ class McpServer {
     final res = req.response;
     res.headers.set('Cache-Control', 'no-store');
     try {
+      // 只接受本机 Host，挡住 DNS rebinding；端口不参与比较。
+      final host = (req.headers.host ?? '').toLowerCase();
+      final hostName = host.startsWith('[')
+          ? '${host.split(']').first}]'
+          : host.split(':').first;
+      if (hostName != '127.0.0.1' && hostName != 'localhost') {
+        res.statusCode = HttpStatus.forbidden;
+        await res.close();
+        return;
+      }
       if (req.uri.path == '/healthz') {
         res.statusCode = HttpStatus.ok;
         res.headers.contentType = ContentType.json;
@@ -146,7 +163,22 @@ class McpServer {
         return;
       }
 
-      final raw = await utf8.decoder.bind(req).join();
+      const maxBodyBytes = 1024 * 1024;
+      if ((req.contentLength > 0 && req.contentLength > maxBodyBytes)) {
+        res.statusCode = HttpStatus.requestEntityTooLarge;
+        await res.close();
+        return;
+      }
+      final bodyBytes = <int>[];
+      await for (final chunk in req) {
+        if (bodyBytes.length + chunk.length > maxBodyBytes) {
+          res.statusCode = HttpStatus.requestEntityTooLarge;
+          await res.close();
+          return;
+        }
+        bodyBytes.addAll(chunk);
+      }
+      final raw = utf8.decode(bodyBytes);
       Map<String, dynamic> msg;
       try {
         final decoded = jsonDecode(raw);

@@ -427,7 +427,7 @@ class _AccountViewState extends State<_AccountView> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '计划、清单、日记、习惯会同步到云端，换机登录可恢复',
+                  '计划、清单、日记、习惯会同步到云端，换机可恢复',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13,
@@ -738,7 +738,9 @@ class _UnboundView extends StatelessWidget {
                       context: context,
                       builder: (dialogContext) => AlertDialog(
                         title: const Text('退出登录？'),
-                        content: const Text('退出会清除本机备份密钥；未保存恢复码将无法解密云端备份'),
+                        content: const Text(
+                          '退出会解除情侣绑定并清除本机备份密钥；未保存恢复码将无法解密云端备份',
+                        ),
                         actions: [
                           TextButton(
                             onPressed: () =>

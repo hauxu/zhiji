@@ -197,7 +197,10 @@ Future<void> installReadyPackage(BuildContext context) async {
 
 /// 便携版更新包解压前校验：列出归档条目并拒绝越界路径、绝对路径/盘符
 /// 以及符号链接/硬链接条目。返回 null 表示通过；否则返回中文错误说明。
-Future<String?> _validateArchivePackage(String archivePath, String destPath) async {
+Future<String?> _validateArchivePackage(
+  String archivePath,
+  String destPath,
+) async {
   final list = await Process.run('tar', ['-tf', archivePath]);
   if (list.exitCode != 0) return '更新包无法列出条目，可能已损坏';
   // -tvf 输出首字符标识条目类型：l=符号链接，h=硬链接，链接条目一律拒绝。
@@ -206,8 +209,9 @@ Future<String?> _validateArchivePackage(String archivePath, String destPath) asy
   final hasLink = verbose.stdout
       .toString()
       .split('\n')
-      .any((l) =>
-          l.trim().isNotEmpty && (l.startsWith('l') || l.startsWith('h')));
+      .any(
+        (l) => l.trim().isNotEmpty && (l.startsWith('l') || l.startsWith('h')),
+      );
   if (hasLink) return '更新包包含链接条目，已中止安装';
 
   final destRoot = _normalizeDirKey(destPath);
@@ -467,7 +471,7 @@ class _UpdateCenterSheetState extends State<_UpdateCenterSheet> {
                   return Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      '上次下载失败：${st.error ?? '未知原因'}（重试会从已下载进度续传）',
+                      '上次下载失败：${st.error ?? '未知原因'}（重试会续传）',
                       style: TextStyle(fontSize: 11, color: scheme.error),
                     ),
                   );

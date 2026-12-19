@@ -233,6 +233,9 @@ def _prehash_register(payload):
     """register 的盐在注册时才生成，散列参数一并在此备好，
     让 PBKDF2 不占用全局锁。"""
     password = str(payload.get("password", ""))
+    if len(password) > 1024:
+        payload["_prepared"] = None
+        return
     salt = secrets.token_hex(8)
     payload["_prepared"] = (salt, _hash_password(password, salt))
 
@@ -241,6 +244,9 @@ def _prehash_login(payload):
     """按存量口令的参数先算好候选散列；未知邮箱跑等价散列抹平时差。"""
     email = str(payload.get("username", "")).strip().lower()
     password = str(payload.get("password", ""))
+    if len(password) > 1024 or len(email) > 254:
+        payload["_prepared"] = None
+        return
     with _lock:
         stored = (_accounts.get(email) or {}).get("passHash", "")
     salt_hex, iters = "00" * 16, PBKDF2_ITERS
@@ -504,8 +510,17 @@ def sweep_expired():
     for rid in stale:
         drop_room(rid)
     # 限流日志封顶：超阈值时清掉一小时无活动的键。
-    # _email_daily 不参与：它是 24h 每邮箱配额，被清会重置每日上限。
+    # _email_daily 是 24h 每邮箱配额，只能清掉整天无发送的邮箱，不能全清。
     now = now_ms()
+    expired_codes = [k for k, v in _codes.items()
+                     if not isinstance(v, dict)
+                     or v.get("expiresAt", 0) < now - 3600 * 1000]
+    for k in expired_codes:
+        _codes.pop(k, None)
+    day_cutoff = now - 24 * 3600 * 1000
+    for k in [k for k, v in _email_daily.items()
+              if not any(t > day_cutoff for t in v)]:
+        _email_daily.pop(k, None)
     rate_logs = (_code_log, _auth_log, _join_log,
                  _sync_log, _msg_log, _comment_log, _event_log, _update_log)
     for log in rate_logs:
@@ -995,13 +1010,24 @@ def api_sync(p, ip):
             pushed = True
 
     devices = _slot_devices(aid)
-    mine = devices.get(device) or {}
-    if not mine.get("data"):
-        # 本设备槽位还没有数据（新设备/重装）：回落到该账号最近更新的
-        # 槽位，让「从云端恢复」在跨设备场景下仍能拿到备份。
-        for d, v in devices.items():
-            if v.get("data") and v.get("updatedAt", 0) >= mine.get("updatedAt", 0):
-                mine = v
+    want_latest = p.get("wantLatest") is True
+    if want_latest:
+        # 恢复备份时取账号下最新的一份，而不是当前设备槽里的旧备份。
+        mine = max(
+            (v for v in devices.values() if v.get("data")),
+            key=lambda v: v.get("updatedAt", 0),
+            default={},
+        )
+    else:
+        mine = devices.get(device) or {}
+        if not mine.get("data"):
+            # 本设备槽位还没有数据（新设备/重装）：回落到该账号最近更新的
+            # 槽位，让「从云端恢复」在跨设备场景下仍能拿到备份。
+            mine = max(
+                (v for v in devices.values() if v.get("data")),
+                key=lambda v: v.get("updatedAt", 0),
+                default={},
+            )
     others = [{"device": d, "data": v.get("data"),
                "updatedAt": v.get("updatedAt", 0)}
               for d, v in devices.items() if d != device and v.get("data")]
@@ -1140,8 +1166,15 @@ def api_sync(p, ip):
         ps_data = None
         if partner:
             ps_data = ps_raw.get("data")
-            if ps_data is not None and "v" not in ps_data:
-                ps_data = _strip_journal(ps_data)
+            if isinstance(ps_data, dict):
+                if ps_data.get("v") == 2:
+                    # 对方的私有包（日记密文、coupleKeyEnc、身份私钥密文）与
+                    # 共享包无关，转发给另一方只会白白扩大暴露面与响应体积。
+                    ps_data = {k: v for k, v in ps_data.items()
+                               if k in ("v", "shared_enc", "shared",
+                                        "shared_key", "shared_kid")}
+                elif "v" not in ps_data:
+                    ps_data = _strip_journal(ps_data)
         result.update({
             "roomActive": True,
             "revChanged": bool(mutated or early_mutated),
@@ -1934,6 +1967,9 @@ class Handler(BaseHTTPRequestHandler):
             m = re.fullmatch(r"bytes=(\d+)-", range_head.strip())
             if m is not None:
                 start = min(int(m.group(1)), size)
+                if size == 0 or int(m.group(1)) >= size:
+                    self._reply({"error": "range not satisfiable"}, 416)
+                    return
             partial = start > 0
             self.send_response(206 if partial else 200)
             self.send_header(

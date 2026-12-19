@@ -63,9 +63,18 @@ Map<String, dynamic> _schema(
   'additionalProperties': false,
 };
 
-Map<String, dynamic> _str(String desc) => {'type': 'string', 'description': desc};
-Map<String, dynamic> _bool(String desc) => {'type': 'boolean', 'description': desc};
-Map<String, dynamic> _int(String desc) => {'type': 'integer', 'description': desc};
+Map<String, dynamic> _str(String desc) => {
+  'type': 'string',
+  'description': desc,
+};
+Map<String, dynamic> _bool(String desc) => {
+  'type': 'boolean',
+  'description': desc,
+};
+Map<String, dynamic> _int(String desc) => {
+  'type': 'integer',
+  'description': desc,
+};
 
 String _s(Object? v) => v is String ? v : '';
 
@@ -113,9 +122,7 @@ Map<String, dynamic> _habitJson(Habit h) => {
   'color': h.color,
   'time': h.time,
   'reminder': h.reminder,
-  'records': {
-    for (final e in h.records.entries) e.key: e.value.name,
-  },
+  'records': {for (final e in h.records.entries) e.key: e.value.name},
 };
 
 Map<String, dynamic> _milestoneJson(Milestone m) => {
@@ -148,8 +155,7 @@ List<McpTool> allTools() => [
   ),
   McpTool(
     name: 'zhiji_plan_list',
-    description:
-        '列出计划。可按日期或区间筛选；includeMemos=true 时带上没有日期的备忘录',
+    description: '列出计划。可按日期或区间筛选；includeMemos=true 时带上没有日期的备忘录',
     inputSchema: _schema({
       'date': _str('单日 YYYY-MM-DD'),
       'from': _str('区间开始 YYYY-MM-DD'),
@@ -209,7 +215,10 @@ List<McpTool> allTools() => [
     description: '指定日期的完成情况，以及本周完成数',
     inputSchema: _schema({'date': _str('YYYY-MM-DD，默认今天')}),
     run: (store, sync, args) async {
-      final day = _s(args['date']).isEmpty ? today() : _parseDate(_s(args['date']));
+      final rawDate = _s(args['date']).trim();
+      final parsed = rawDate.isEmpty ? today() : _parseDateStrict(rawDate);
+      if (parsed == null) throw McpToolException('日期格式应为 YYYY-MM-DD');
+      final day = parsed;
       final key = dateKey(day);
       final onDay = store.tasksOn(key);
       final done = onDay.where((t) => t.isDoneOn(day)).length;
@@ -244,10 +253,7 @@ List<McpTool> allTools() => [
       final id = _s(args['id']);
       final l = store.data.lists.where((x) => x.id == id).firstOrNull;
       if (l == null) throw McpToolException('没有这个清单');
-      return {
-        ..._listJson(l),
-        'items': l.items.map(_itemJson).toList(),
-      };
+      return {..._listJson(l), 'items': l.items.map(_itemJson).toList()};
     },
   ),
   McpTool(
@@ -255,7 +261,9 @@ List<McpTool> allTools() => [
     description: '列出习惯与打卡记录',
     inputSchema: _schema({'days': _int('只回最近 N 天的记录，默认 30')}),
     run: (store, sync, args) async {
-      final days = (args['days'] is int) ? args['days'] as int : 30;
+      var days = (args['days'] is int) ? args['days'] as int : 30;
+      if (days < 1) days = 1;
+      if (days > 3650) days = 3650;
       final from = dateKey(today().subtract(Duration(days: days)));
       return {
         'count': store.data.habits.length,
@@ -271,22 +279,28 @@ List<McpTool> allTools() => [
   McpTool(
     name: 'zhiji_habit_history',
     description: '单个习惯在指定区间的打卡记录',
-    inputSchema: _schema({
-      'habitId': _str('习惯 id'),
-      'from': _str('YYYY-MM-DD'),
-      'to': _str('YYYY-MM-DD'),
-    }, ['habitId']),
+    inputSchema: _schema(
+      {
+        'habitId': _str('习惯 id'),
+        'from': _str('YYYY-MM-DD'),
+        'to': _str('YYYY-MM-DD'),
+      },
+      ['habitId'],
+    ),
     run: (store, sync, args) async {
       final h = store.habitById(_s(args['habitId']));
       if (h == null) throw McpToolException('没有这个习惯');
       final from = _s(args['from']);
       final to = _s(args['to']);
-      final rows = h.records.entries
-          .where((e) => from.isEmpty || e.key.compareTo(from) >= 0)
-          .where((e) => to.isEmpty || e.key.compareTo(to) <= 0)
-          .map((e) => {'date': e.key, 'status': e.value.name})
-          .toList()
-        ..sort((a, b) => (a['date'] as String).compareTo(b['date'] as String));
+      final rows =
+          h.records.entries
+              .where((e) => from.isEmpty || e.key.compareTo(from) >= 0)
+              .where((e) => to.isEmpty || e.key.compareTo(to) <= 0)
+              .map((e) => {'date': e.key, 'status': e.value.name})
+              .toList()
+            ..sort(
+              (a, b) => (a['date'] as String).compareTo(b['date'] as String),
+            );
       return {'habit': h.name, 'records': rows};
     },
   ),
@@ -311,18 +325,25 @@ List<McpTool> allTools() => [
     inputSchema: _schema({'limit': _int('最多返回多少条，默认 30')}),
     needsPrivate: true,
     run: (store, sync, args) async {
-      final limit = (args['limit'] is int) ? args['limit'] as int : 30;
+      var limit = (args['limit'] is int) ? args['limit'] as int : 30;
+      if (limit < 0) limit = 0;
+      if (limit > 500) limit = 500;
       final entries = store.data.journal.values.toList()
         ..sort((a, b) => b.date.compareTo(a.date));
       return {
         'count': entries.length,
-        'entries': entries.take(limit).map((e) => {
-          'date': e.date,
-          'id': e.id,
-          'title': e.title,
-          'mood': e.mood?.name ?? '',
-          'weather': e.weather,
-        }).toList(),
+        'entries': entries
+            .take(limit)
+            .map(
+              (e) => {
+                'date': e.date,
+                'id': e.id,
+                'title': e.title,
+                'mood': e.mood?.name ?? '',
+                'weather': e.weather,
+              },
+            )
+            .toList(),
       };
     },
   ),
@@ -352,13 +373,20 @@ List<McpTool> allTools() => [
     inputSchema: _schema({'limit': _int('最多返回多少条，默认 20')}),
     needsPrivate: true,
     run: (store, sync, args) async {
-      final limit = (args['limit'] is int) ? args['limit'] as int : 20;
-      final rows = sync.messages.take(limit).map((m) => {
-        'id': m.id,
-        'kind': m.kind,
-        'text': m.text,
-        'createdAt': m.createdAt,
-      }).toList();
+      var limit = (args['limit'] is int) ? args['limit'] as int : 20;
+      if (limit < 0) limit = 0;
+      if (limit > 500) limit = 500;
+      final rows = sync.messages
+          .take(limit)
+          .map(
+            (m) => {
+              'id': m.id,
+              'kind': m.kind,
+              'text': m.text,
+              'createdAt': m.createdAt,
+            },
+          )
+          .toList();
       return {'count': rows.length, 'messages': rows};
     },
   ),
@@ -367,14 +395,17 @@ List<McpTool> allTools() => [
   McpTool(
     name: 'zhiji_plan_create',
     description: '新建一条计划。date 留空即备忘录，会一直留在计划页',
-    inputSchema: _schema({
-      'title': _str('标题'),
-      'date': _str('YYYY-MM-DD，留空=备忘录'),
-      'start': _str('开始时间 HH:mm'),
-      'end': _str('结束时间 HH:mm'),
-      'note': _str('备注'),
-      'remindBefore': _int('提前多少分钟提醒'),
-    }, ['title']),
+    inputSchema: _schema(
+      {
+        'title': _str('标题'),
+        'date': _str('YYYY-MM-DD，留空=备忘录'),
+        'start': _str('开始时间 HH:mm'),
+        'end': _str('结束时间 HH:mm'),
+        'note': _str('备注'),
+        'remindBefore': _int('提前多少分钟提醒'),
+      },
+      ['title'],
+    ),
     readOnly: false,
     needsWrite: true,
     run: (store, sync, args) async {
@@ -385,8 +416,9 @@ List<McpTool> allTools() => [
         date: _s(args['date']),
         start: _s(args['start']),
         end: _s(args['end']),
-        remindBefore:
-            (args['remindBefore'] is int) ? args['remindBefore'] as int : 0,
+        remindBefore: (args['remindBefore'] is int)
+            ? args['remindBefore'] as int
+            : 0,
       );
       final note = _s(args['note']);
       if (note.isNotEmpty) store.updateTask(t.id, note: note);
@@ -396,15 +428,18 @@ List<McpTool> allTools() => [
   McpTool(
     name: 'zhiji_plan_update',
     description: '修改一条计划的标题、日期、时间或备注',
-    inputSchema: _schema({
-      'id': _str('计划 id'),
-      'title': _str('新标题'),
-      'date': _str('新日期，传空串就变成备忘录'),
-      'start': _str('开始时间 HH:mm'),
-      'end': _str('结束时间 HH:mm'),
-      'note': _str('备注'),
-      'starred': _bool('是否星标'),
-    }, ['id']),
+    inputSchema: _schema(
+      {
+        'id': _str('计划 id'),
+        'title': _str('新标题'),
+        'date': _str('新日期，传空串就变成备忘录'),
+        'start': _str('开始时间 HH:mm'),
+        'end': _str('结束时间 HH:mm'),
+        'note': _str('备注'),
+        'starred': _bool('是否星标'),
+      },
+      ['id'],
+    ),
     readOnly: false,
     needsWrite: true,
     run: (store, sync, args) async {
@@ -425,18 +460,22 @@ List<McpTool> allTools() => [
   McpTool(
     name: 'zhiji_plan_complete',
     description: '把计划标记为完成或未完成',
-    inputSchema: _schema({
-      'id': _str('计划 id'),
-      'done': _bool('true=完成，默认 true'),
-      'date': _str('重复任务算哪一天，默认今天'),
-    }, ['id']),
+    inputSchema: _schema(
+      {
+        'id': _str('计划 id'),
+        'done': _bool('true=完成，默认 true'),
+        'date': _str('重复任务算哪一天，默认今天'),
+      },
+      ['id'],
+    ),
     readOnly: false,
     needsWrite: true,
     run: (store, sync, args) async {
       final t = _findTask(store, _s(args['id']));
       if (t == null) throw McpToolException('没有这条计划');
-      final day =
-          _s(args['date']).isEmpty ? today() : _parseDate(_s(args['date']));
+      final day = _s(args['date']).isEmpty
+          ? today()
+          : _parseDate(_s(args['date']));
       store.setTaskDoneOn(t, day, args['done'] != false);
       return taskJson(t);
     },
@@ -444,10 +483,10 @@ List<McpTool> allTools() => [
   McpTool(
     name: 'zhiji_plan_archive',
     description: '归档或取消归档一条计划',
-    inputSchema: _schema({
-      'id': _str('计划 id'),
-      'archived': _bool('true=归档，默认 true'),
-    }, ['id']),
+    inputSchema: _schema(
+      {'id': _str('计划 id'), 'archived': _bool('true=归档，默认 true')},
+      ['id'],
+    ),
     readOnly: false,
     needsWrite: true,
     run: (store, sync, args) async {
@@ -460,19 +499,20 @@ List<McpTool> allTools() => [
   McpTool(
     name: 'zhiji_list_create',
     description: '新建一个清单',
-    inputSchema: _schema({
-      'name': _str('清单名'),
-      'color': _str('颜色十六进制，如 4C8C6A'),
-    }, ['name']),
+    inputSchema: _schema(
+      {'name': _str('清单名'), 'color': _str('颜色十六进制，如 4C8C6A')},
+      ['name'],
+    ),
     readOnly: false,
     needsWrite: true,
     run: (store, sync, args) async {
       final name = _s(args['name']).trim();
       if (name.isEmpty) throw McpToolException('清单名不能为空');
-      final l = store.addList(
-        name,
-        _s(args['color']).isEmpty ? '4C8C6A' : _s(args['color']),
-      );
+      final color = _s(args['color']).trim();
+      if (color.isNotEmpty && !RegExp(r'^[0-9A-Fa-f]{6}$').hasMatch(color)) {
+        throw McpToolException('颜色要填 6 位十六进制，如 4C8C6A');
+      }
+      final l = store.addList(name, color.isEmpty ? '4C8C6A' : color);
       if (l == null) throw McpToolException('已经有同名清单');
       return _listJson(l);
     },
@@ -480,10 +520,10 @@ List<McpTool> allTools() => [
   McpTool(
     name: 'zhiji_list_add_item',
     description: '往清单里加一条',
-    inputSchema: _schema({
-      'listId': _str('清单 id'),
-      'title': _str('条目内容'),
-    }, ['listId', 'title']),
+    inputSchema: _schema(
+      {'listId': _str('清单 id'), 'title': _str('条目内容')},
+      ['listId', 'title'],
+    ),
     readOnly: false,
     needsWrite: true,
     run: (store, sync, args) async {
@@ -499,11 +539,14 @@ List<McpTool> allTools() => [
   McpTool(
     name: 'zhiji_list_check_item',
     description: '勾选或取消勾选清单里的一条',
-    inputSchema: _schema({
-      'listId': _str('清单 id'),
-      'itemId': _str('条目 id'),
-      'done': _bool('true=勾选，默认 true'),
-    }, ['listId', 'itemId']),
+    inputSchema: _schema(
+      {
+        'listId': _str('清单 id'),
+        'itemId': _str('条目 id'),
+        'done': _bool('true=勾选，默认 true'),
+      },
+      ['listId', 'itemId'],
+    ),
     readOnly: false,
     needsWrite: true,
     run: (store, sync, args) async {
@@ -520,17 +563,22 @@ List<McpTool> allTools() => [
   McpTool(
     name: 'zhiji_habit_check',
     description: '给习惯打卡或取消打卡',
-    inputSchema: _schema({
-      'habitId': _str('习惯 id'),
-      'date': _str('YYYY-MM-DD，默认今天'),
-      'done': _bool('true=打卡，默认 true'),
-    }, ['habitId']),
+    inputSchema: _schema(
+      {
+        'habitId': _str('习惯 id'),
+        'date': _str('YYYY-MM-DD，默认今天'),
+        'done': _bool('true=打卡，默认 true'),
+      },
+      ['habitId'],
+    ),
     readOnly: false,
     needsWrite: true,
     run: (store, sync, args) async {
       final h = store.habitById(_s(args['habitId']));
       if (h == null) throw McpToolException('没有这个习惯');
-      final key = _s(args['date']).isEmpty ? dateKey(today()) : _s(args['date']);
+      final key = _s(args['date']).isEmpty
+          ? dateKey(today())
+          : _s(args['date']);
       store.setHabitRecord(
         h.id,
         key,
@@ -542,20 +590,25 @@ List<McpTool> allTools() => [
   McpTool(
     name: 'zhiji_countdown_create',
     description: '新建一条倒数日',
-    inputSchema: _schema({
-      'title': _str('名称'),
-      'date': _str('目标日期 YYYY-MM-DD'),
-      'yearly': _bool('是否每年重复'),
-    }, ['title', 'date']),
+    inputSchema: _schema(
+      {
+        'title': _str('名称'),
+        'date': _str('目标日期 YYYY-MM-DD'),
+        'yearly': _bool('是否每年重复'),
+      },
+      ['title', 'date'],
+    ),
     readOnly: false,
     needsWrite: true,
     run: (store, sync, args) async {
       final title = _s(args['title']).trim();
-      final date = _s(args['date']);
+      final date = _s(args['date']).trim();
       if (title.isEmpty || date.isEmpty) throw McpToolException('名称和日期都要填');
+      final parsed = _parseDateStrict(date);
+      if (parsed == null) throw McpToolException('日期格式应为 YYYY-MM-DD');
       final m = store.addMilestone(
         title: title,
-        date: date,
+        date: dateKey(parsed),
         yearly: args['yearly'] == true,
       );
       return _milestoneJson(m);
@@ -573,12 +626,16 @@ class McpToolException implements Exception {
   String toString() => message;
 }
 
-DateTime _parseDate(String s) {
-  final parts = s.split('-');
-  if (parts.length != 3) return today();
-  return DateTime(
-    int.tryParse(parts[0]) ?? 1970,
-    int.tryParse(parts[1]) ?? 1,
-    int.tryParse(parts[2]) ?? 1,
-  );
+DateTime _parseDate(String s) => _parseDateStrict(s) ?? today();
+
+DateTime? _parseDateStrict(String s) {
+  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(s.trim());
+  if (m == null) return null;
+  final y = int.tryParse(m.group(1)!);
+  final mo = int.tryParse(m.group(2)!);
+  final d = int.tryParse(m.group(3)!);
+  if (y == null || mo == null || d == null) return null;
+  final dt = DateTime(y, mo, d);
+  if (dt.year != y || dt.month != mo || dt.day != d) return null;
+  return dt;
 }

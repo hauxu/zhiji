@@ -67,8 +67,7 @@ class WeatherService {
 
   /// IP 粗定位（主用 ipwho.is，回退 ipapi.co），各一次请求取回经纬度。
   static Future<(double, double)?> _ipLocation() async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 5);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
     try {
       for (final url in const ['https://ipwho.is/', 'https://ipapi.co/json/']) {
         final loc = await _fetchLatLng(client, url);
@@ -95,12 +94,20 @@ class WeatherService {
         ..connectionTimeout = const Duration(seconds: 8);
       try {
         final wxReq = await wxClient
-            .getUrl(Uri.parse('https://api.open-meteo.com/v1/forecast'
+            .getUrl(
+              Uri.parse(
+                'https://api.open-meteo.com/v1/forecast'
                 '?latitude=$lat&longitude=$lon'
-                '&current_weather=true'))
+                '&current_weather=true',
+              ),
+            )
             .timeout(const Duration(seconds: 8));
         final wxRes = await wxReq.close().timeout(const Duration(seconds: 8));
-        final wxBody = await wxRes.transform(utf8.decoder).join();
+        final wxBody = await wxRes
+            .transform(utf8.decoder)
+            .join()
+            .timeout(const Duration(seconds: 8));
+        if (wxRes.statusCode != 200 || wxBody.length > 1024 * 1024) return null;
         final wxJson = jsonDecode(wxBody) as Map<String, dynamic>;
         final cw = wxJson['current_weather'] as Map<String, dynamic>?;
         if (cw == null) return null;
@@ -138,14 +145,20 @@ class WeatherService {
   }
 
   static Future<(double, double)?> _fetchLatLng(
-      HttpClient client, String url) async {
+    HttpClient client,
+    String url,
+  ) async {
     try {
       final req = await client
           .getUrl(Uri.parse(url))
           .timeout(const Duration(seconds: 5));
       final res = await req.close().timeout(const Duration(seconds: 5));
       if (res.statusCode != 200 || res.contentLength > 1024 * 1024) return null;
-      final body = await res.transform(utf8.decoder).join();
+      final body = await res
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 5));
+      if (body.length > 1024 * 1024) return null;
       final json = jsonDecode(body) as Map<String, dynamic>;
       final lat = (json['latitude'] as num?)?.toDouble();
       final lon = (json['longitude'] as num?)?.toDouble();
@@ -158,13 +171,27 @@ class WeatherService {
 
   static String _weatherCodeToCn(int code) {
     const map = {
-      0: '晴', 1: '基本晴', 2: '多云', 3: '阴',
-      45: '雾', 48: '雾凇',
-      51: '毛毛雨', 53: '毛毛雨', 55: '毛毛雨',
-      61: '小雨', 63: '中雨', 65: '大雨',
-      71: '小雪', 73: '中雪', 75: '大雪',
-      80: '阵雨', 81: '阵雨', 82: '强阵雨',
-      95: '雷阵雨', 96: '雷阵雨', 99: '雷阵雨',
+      0: '晴',
+      1: '基本晴',
+      2: '多云',
+      3: '阴',
+      45: '雾',
+      48: '雾凇',
+      51: '毛毛雨',
+      53: '毛毛雨',
+      55: '毛毛雨',
+      61: '小雨',
+      63: '中雨',
+      65: '大雨',
+      71: '小雪',
+      73: '中雪',
+      75: '大雪',
+      80: '阵雨',
+      81: '阵雨',
+      82: '强阵雨',
+      95: '雷阵雨',
+      96: '雷阵雨',
+      99: '雷阵雨',
     };
     return map[code] ?? '天气';
   }

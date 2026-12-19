@@ -110,7 +110,7 @@ class _MilestoneBookCardState extends State<MilestoneBookCard> {
               Padding(
                 padding: const EdgeInsets.only(left: 0, bottom: 6),
                 child: Text(
-                  '条目都设为不外显了，点「查看全部」查看',
+                  '条目已隐藏，点「查看全部」显示',
                   style: TextStyle(
                     fontSize: 12,
                     color: scheme.onSurfaceVariant,

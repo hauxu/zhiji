@@ -701,9 +701,7 @@ class _AccountCardState extends State<_AccountCard> {
                   builder: (dialogContext) => AlertDialog(
                     title: const Text('退出登录？'),
                     content: const Text(
-                      '退出会解除情侣绑定，并清除本机的'
-                      '备份密钥与恢复码；云端备份保留，重新登录同一账号'
-                      '可恢复数据（云端备份需恢复码）',
+                      '退出会解除情侣绑定，并清除本机备份密钥与恢复码；云端备份保留，重新登录可恢复',
                     ),
                     actions: [
                       TextButton(
@@ -1324,11 +1322,7 @@ class _GlassStrengthTile extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       child: Row(
         children: [
-          Icon(
-            Icons.opacity_rounded,
-            size: 20,
-            color: scheme.onSurfaceVariant,
-          ),
+          Icon(Icons.opacity_rounded, size: 20, color: scheme.onSurfaceVariant),
           const SizedBox(width: 12),
           const Text('浓度', style: TextStyle(fontSize: 14)),
           const Spacer(),
@@ -1404,7 +1398,7 @@ class _MinimizeToTrayTileState extends State<_MinimizeToTrayTile> {
   }
 }
 
-/// 「AI 助手」设置入口：只在打开/返回时读一次本机配置，build 不碰 prefs。
+/// 智能体接入设置入口。
 class _McpTile extends StatelessWidget {
   const _McpTile();
 
@@ -1419,10 +1413,7 @@ class _McpTile extends StatelessWidget {
         color: scheme.onSurfaceVariant,
       ),
       title: const Text('智能体接入', style: TextStyle(fontSize: 14)),
-      subtitle: Text(
-        Platform.isWindows ? '给本机智能体开放读写接口（MCP）' : '仅桌面端可用',
-        style: const TextStyle(fontSize: 11),
-      ),
+      subtitle: Text('本机智能体接口（MCP）', style: const TextStyle(fontSize: 11)),
       trailing: const Icon(Icons.chevron_right_rounded, size: 20),
       onTap: () => showMcpSheet(context),
     );
@@ -1562,13 +1553,23 @@ class _AiSettingsSheetState extends State<_AiSettingsSheet> {
 
   Future<void> _save() async {
     final cfg = _draft;
-    await cfg.save();
-    if (!mounted) return;
-    if (cfg.enabled && cfg.endpoint == null) {
+    final normalized = AiConfig(
+      enabled: cfg.enabled,
+      baseUrl: cfg.baseUrl.trim().isEmpty
+          ? AiConfig.defaultBaseUrl
+          : cfg.baseUrl.trim(),
+      model: cfg.model.trim().isEmpty
+          ? AiConfig.defaultModel
+          : cfg.model.trim(),
+      apiKey: cfg.apiKey.trim(),
+    );
+    if (normalized.enabled && normalized.endpoint == null) {
       showTopToast(AiConfig.schemeHint);
       return;
     }
-    if (cfg.enabled && cfg.apiKey.isEmpty) {
+    await normalized.save();
+    if (!mounted) return;
+    if (normalized.enabled && normalized.apiKey.isEmpty) {
       showTopToast('已保存；启用 AI 还需要 API Key');
       return;
     }
@@ -1594,7 +1595,7 @@ class _AiSettingsSheetState extends State<_AiSettingsSheet> {
               ),
               const SizedBox(height: 4),
               Text(
-                '新建计划时点 ✨，由下面配置的接口识别输入',
+                '新建计划时点 ✨ 识别输入',
                 style: TextStyle(
                   fontSize: 12,
                   height: 1.5,
@@ -1625,7 +1626,7 @@ class _AiSettingsSheetState extends State<_AiSettingsSheet> {
                   labelText: '接口地址',
                   hintText: AiConfig.defaultBaseUrl,
                   helperText:
-                      'OpenAI 兼容 baseUrl，不用写 /chat/completions；仅支持 https（本机回环除外）',
+                      'OpenAI 兼容地址，无需写 /chat/completions；仅支持 https（本机回环除外）',
                   helperMaxLines: 2,
                 ),
               ),
@@ -1636,7 +1637,7 @@ class _AiSettingsSheetState extends State<_AiSettingsSheet> {
                 enableSuggestions: false,
                 decoration: const InputDecoration(
                   labelText: '模型名',
-                  hintText: 'gpt-4o-mini',
+                  hintText: AiConfig.defaultModel,
                 ),
               ),
               const SizedBox(height: 12),
@@ -1688,7 +1689,7 @@ class _AiSettingsSheetState extends State<_AiSettingsSheet> {
               ),
               const SizedBox(height: 16),
               Text(
-                'API Key 只存本机；识别时会把输入文字发给你填写的接口',
+                'Key 只存本机；识别时会把输入文字发给该接口',
                 style: TextStyle(
                   fontSize: 11,
                   height: 1.5,

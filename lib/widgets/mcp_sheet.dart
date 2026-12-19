@@ -72,9 +72,7 @@ class _McpSheetState extends State<_McpSheet> {
     if (!mounted) return;
     setState(() => _error = err);
     if (err == null) {
-      final msg = _enabled
-          ? '已开启，地址 127.0.0.1:${_portCtrl.text}'
-          : '已关闭';
+      final msg = _enabled ? '已开启，地址 127.0.0.1:${_portCtrl.text}' : '已关闭';
       showTopToast(msg);
     }
   }
@@ -188,7 +186,7 @@ class _McpSheetState extends State<_McpSheet> {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
             child: Text(
-              '让本机的智能体读写之计。只监听 127.0.0.1，Token 泄露等于把数据交出去。',
+              '让本机智能体读写之计。只监听 127.0.0.1，注意保管 Token。',
               style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
             ),
           ),
@@ -257,7 +255,7 @@ class _McpSheetState extends State<_McpSheet> {
             dense: true,
             title: const Text('允许写入', style: TextStyle(fontSize: 14)),
             subtitle: const Text(
-              '智能体可以新建、修改、完成计划与清单',
+              '智能体可新建、修改、完成计划与清单',
               style: TextStyle(fontSize: 11),
             ),
             value: _allowWrite,
@@ -271,7 +269,7 @@ class _McpSheetState extends State<_McpSheet> {
             dense: true,
             title: const Text('允许读取日记与留言', style: TextStyle(fontSize: 14)),
             subtitle: const Text(
-              '默认关闭，打开后智能体能读到日记正文和留言',
+              '默认关闭；打开后可读日记正文和留言',
               style: TextStyle(fontSize: 11),
             ),
             value: _allowPrivate,
@@ -299,7 +297,7 @@ class _McpSheetState extends State<_McpSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Text(
-                '手机端只对本机生效，桌面智能体请在 Windows 上连接。',
+                '手机端只能本机连接，桌面智能体请连 Windows',
                 style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
               ),
             ),
@@ -349,10 +347,7 @@ class _McpSheetState extends State<_McpSheet> {
                     title: Text(l.tool, style: const TextStyle(fontSize: 12)),
                     subtitle: l.note.isEmpty
                         ? null
-                        : Text(
-                            l.note,
-                            style: const TextStyle(fontSize: 11),
-                          ),
+                        : Text(l.note, style: const TextStyle(fontSize: 11)),
                     trailing: Text(
                       '$hh:$mm:$ss',
                       style: TextStyle(

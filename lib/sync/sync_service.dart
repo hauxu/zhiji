@@ -35,13 +35,19 @@ enum CoupleStatus { unbound, waiting, bound }
 
 /// 通用 PBKDF2 派生（后台 isolate），返回 base64 密钥。
 Future<String> pbkdf2Base64InIsolate(
-    String secret, String salt, int iterations) async {
+  String secret,
+  String salt,
+  int iterations,
+) async {
   try {
     return await compute(_pbkdf2Worker, <String>[secret, salt, '$iterations']);
   } catch (_) {
     // isolate 创建/通信失败时回退主线程派生，保证功能不中断。
-    final key =
-        await JournalCrypto.deriveKeyFromSecret(secret, salt, iterations);
+    final key = await JournalCrypto.deriveKeyFromSecret(
+      secret,
+      salt,
+      iterations,
+    );
     return JournalCrypto.keyToBase64(key);
   }
 }
@@ -58,7 +64,10 @@ Future<String> recoveryKeyBase64InIsolate(String input) async {
 
 Future<String> _pbkdf2Worker(List<String> args) async {
   final key = await JournalCrypto.deriveKeyFromSecret(
-      args[0], args[1], int.parse(args[2]));
+    args[0],
+    args[1],
+    int.parse(args[2]),
+  );
   return JournalCrypto.keyToBase64(key);
 }
 
@@ -91,6 +100,7 @@ class SyncService extends ChangeNotifier {
   static const _baseForeground = Duration(seconds: 1);
   static const alarmCallbackId = 20260101;
   static const _baseBackground = Duration(seconds: 15);
+
   /// 保活服务在跑时的后台间隔：配合服务端 20s 长轮询，等效秒级抵达。
   static const _baseKeepAlive = Duration(seconds: 3);
   static const _baseBoard = Duration(seconds: 2);
@@ -99,6 +109,7 @@ class SyncService extends ChangeNotifier {
   // connectivity 误报 offline 时仍按此节奏试探。
   static const _offlineProbe = Duration(seconds: 30);
   static const _maxBackoffForeground = Duration(seconds: 15);
+
   /// 客户端版本：随 sync 请求上报；服务端在账号有加密备份时据此拒绝旧版 push。
   /// 发版时须与 pubspec.yaml 的 version 保持一致（只取 x.y.z）。
   static const clientVersion = '5.16.33';
@@ -133,6 +144,9 @@ class SyncService extends ChangeNotifier {
 
   /// 本设备标识（多端分槽同步；首次生成后持久化）。
   String deviceId = '';
+
+  /// 最近登录过的账号 id；软登出后仍保留，用来判断下次登录是否换了账号。
+  String _lastAccountId = '';
 
   /// 情侣共享密钥（由绑定码派生，仅存双方本机；解绑即弃）。
   String coupleKeyBase64 = '';
@@ -177,7 +191,8 @@ class SyncService extends ChangeNotifier {
     return '${hex.substring(0, 4)}-${hex.substring(4)}';
   }
 
-  String get pairingFingerprint => fingerprintOf(_couplePubB64, _couplePeerPubPinned);
+  String get pairingFingerprint =>
+      fingerprintOf(_couplePubB64, _couplePeerPubPinned);
 
   /// 账号级长期身份密钥（Ed25519）。私钥只在本机/云备份里，
   /// 用来给上报的 X25519 公钥签名，服务端伪造不了。
@@ -226,10 +241,7 @@ class SyncService extends ChangeNotifier {
   /// 共享密钥的短标识（取 sha256 前 6 字节），写进快照便于双方对齐。
   static String coupleKid(String keyB64) {
     final bytes = sha256.convert(utf8.encode(keyB64)).bytes;
-    return bytes
-        .take(6)
-        .map((b) => b.toRadixString(16).padLeft(2, '0'))
-        .join();
+    return bytes.take(6).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
   }
 
   static final RegExp _cursorNumericRe = RegExp(r'^[0-9]+$');
@@ -252,6 +264,7 @@ class SyncService extends ChangeNotifier {
     if (atA != atB) return atA.compareTo(atB);
     return _compareCursorIds(idA, idB);
   }
+
   /// 上一次协商用的对方公钥；对方换密钥对后要据此重算备用密钥。
   String _couplePeerPubB64 = '';
 
@@ -341,9 +354,7 @@ class SyncService extends ChangeNotifier {
     switch (health) {
       case SyncHealth.ok:
       case SyncHealth.syncing:
-        return lastSyncAt == 0
-            ? '等待首次同步…'
-            : '上次同步 ${timeAgoCn(lastSyncAt)}';
+        return lastSyncAt == 0 ? '等待首次同步…' : '上次同步 ${timeAgoCn(lastSyncAt)}';
       case SyncHealth.offline:
         if (!autoBackup) return '离线中 · 联网后仅同步拉取';
         return _dirty ? '离线中 · 改动已保存，联网后自动同步' : '离线中 · 联网后自动同步';
@@ -382,6 +393,7 @@ class SyncService extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     token = prefs.getString('gd2_token');
     accountId = prefs.getString('gd2_account_id');
+    _lastAccountId = prefs.getString('gd2_last_account_id') ?? accountId ?? '';
     username = prefs.getString('gd2_username') ?? '';
     myName = prefs.getString('gd2_name') ?? '我';
     myCode = prefs.getString('gd2_mycode');
@@ -395,9 +407,10 @@ class SyncService extends ChangeNotifier {
     journalKeyPrevBase64 = prefs.getString('gd2_journal_key_prev') ?? '';
     deviceId = prefs.getString('gd2_device_id') ?? '';
     if (deviceId.length < 16) {
-      deviceId = List<int>.generate(16, (_) => _rng.nextInt(256))
-          .map((b) => b.toRadixString(16).padLeft(2, '0'))
-          .join();
+      deviceId = List<int>.generate(
+        16,
+        (_) => _rng.nextInt(256),
+      ).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
       unawaited(prefs.setString('gd2_device_id', deviceId));
     }
     coupleKeyBase64 = prefs.getString('gd2_couple_key') ?? '';
@@ -409,13 +422,10 @@ class SyncService extends ChangeNotifier {
     _couplePeerPubPinned = prefs.getString('gd2_peer_pub_pinned') ?? '';
     _identityPrivB64 = prefs.getString('gd2_identity_priv') ?? '';
     _identityPubB64 = prefs.getString('gd2_identity_pub') ?? '';
-    _peerIdentityPubB64 =
-        prefs.getString('gd2_peer_identity_pub') ?? '';
-    identityKeyChanged =
-        prefs.getBool('gd2_identity_key_changed') ?? false;
+    _peerIdentityPubB64 = prefs.getString('gd2_peer_identity_pub') ?? '';
+    identityKeyChanged = prefs.getBool('gd2_identity_key_changed') ?? false;
     peerKeyChanged = prefs.getBool('gd2_peer_key_changed') ?? false;
-    pairFingerprintConfirmed =
-        prefs.getBool('gd2_pair_fp_confirmed') ?? false;
+    pairFingerprintConfirmed = prefs.getBool('gd2_pair_fp_confirmed') ?? false;
     coupleKeyExtras
       ..clear()
       ..addAll(prefs.getStringList('gd2_couple_extras') ?? const []);
@@ -482,8 +492,11 @@ class SyncService extends ChangeNotifier {
     }
   }
 
-  static T? _loadJson<T>(SharedPreferences prefs, String key,
-      T Function(Map<String, dynamic>) from) {
+  static T? _loadJson<T>(
+    SharedPreferences prefs,
+    String key,
+    T Function(Map<String, dynamic>) from,
+  ) {
     final raw = prefs.getString(key);
     if (raw == null) return null;
     try {
@@ -496,8 +509,11 @@ class SyncService extends ChangeNotifier {
     return null;
   }
 
-  static List<T> _loadList<T>(SharedPreferences prefs, String key,
-      T Function(Map<String, dynamic>) from) {
+  static List<T> _loadList<T>(
+    SharedPreferences prefs,
+    String key,
+    T Function(Map<String, dynamic>) from,
+  ) {
     final raw = prefs.getString(key);
     if (raw == null) return [];
     try {
@@ -525,11 +541,14 @@ class SyncService extends ChangeNotifier {
     try {
       final root = await getApplicationSupportDirectory();
       final dir = Directory(
-          '${root.path}${Platform.pathSeparator}sync_corrupt');
+        '${root.path}${Platform.pathSeparator}sync_corrupt',
+      );
       await dir.create(recursive: true);
       final safeKey = key.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
-      final file = File('${dir.path}${Platform.pathSeparator}'
-          '${safeKey}_${DateTime.now().millisecondsSinceEpoch}.json');
+      final file = File(
+        '${dir.path}${Platform.pathSeparator}'
+        '${safeKey}_${DateTime.now().millisecondsSinceEpoch}.json',
+      );
       await file.writeAsString(raw, flush: true);
       debugPrint('本地数据损坏备份: ${file.path}');
     } catch (e) {
@@ -541,10 +560,19 @@ class SyncService extends ChangeNotifier {
     if (_disposed) return;
     final prefs = await SharedPreferences.getInstance();
     Future<void> put(String key, String? value) async {
-      if (value != null) { await prefs.setString(key, value); } else { await prefs.remove(key); }
+      if (value != null) {
+        await prefs.setString(key, value);
+      } else {
+        await prefs.remove(key);
+      }
     }
+
     await put('gd2_token', token);
     await put('gd2_account_id', accountId);
+    await put(
+      'gd2_last_account_id',
+      _lastAccountId.isEmpty ? null : _lastAccountId,
+    );
     await put('gd2_username', username.isEmpty ? null : username);
     await put('gd2_name', myName);
     await put('gd2_mycode', myCode);
@@ -561,11 +589,15 @@ class SyncService extends ChangeNotifier {
     } else {
       await prefs.remove('gd2_couple_key');
     }
-    await put('gd2_couple_priv', _couplePrivB64.isEmpty ? null : _couplePrivB64);
+    await put(
+      'gd2_couple_priv',
+      _couplePrivB64.isEmpty ? null : _couplePrivB64,
+    );
     await put('gd2_couple_pub', _couplePubB64.isEmpty ? null : _couplePubB64);
     await put(
-        'gd2_couple_legacy',
-        coupleKeyLegacyB64.isEmpty ? null : coupleKeyLegacyB64);
+      'gd2_couple_legacy',
+      coupleKeyLegacyB64.isEmpty ? null : coupleKeyLegacyB64,
+    );
     if (_couplePeerPubB64.isEmpty) {
       await prefs.remove('gd2_couple_peer_pub');
     } else {
@@ -593,8 +625,7 @@ class SyncService extends ChangeNotifier {
       await prefs.setString('gd2_peer_pub_pinned', _couplePeerPubPinned);
     }
     await prefs.setBool('gd2_peer_key_changed', peerKeyChanged);
-    await prefs.setBool(
-        'gd2_pair_fp_confirmed', pairFingerprintConfirmed);
+    await prefs.setBool('gd2_pair_fp_confirmed', pairFingerprintConfirmed);
     if (_peerSharedKid.isEmpty) {
       await prefs.remove('gd2_peer_shared_kid');
     } else {
@@ -629,17 +660,25 @@ class SyncService extends ChangeNotifier {
     await prefs.setString('gd2_anniversary', anniversary);
     if (partner != null) {
       await prefs.setString('gd2_partner', jsonEncode(partner!.toJson()));
-    } else { await prefs.remove('gd2_partner'); }
+    } else {
+      await prefs.remove('gd2_partner');
+    }
     // 落盘上限与内存一致，否则重启后历史会被悄悄砍掉。
-    await prefs.setString('gd2_comments',
-        jsonEncode(comments.take(1200).map((c) => c.toJson()).toList()));
-    await prefs.setString('gd2_messages',
-        jsonEncode(messages.length > 2000
+    await prefs.setString(
+      'gd2_comments',
+      jsonEncode(comments.take(1200).map((c) => c.toJson()).toList()),
+    );
+    await prefs.setString(
+      'gd2_messages',
+      jsonEncode(
+        messages.length > 2000
             ? messages
-                .sublist(messages.length - 2000)
-                .map((m) => m.toJson())
-                .toList()
-            : messages.map((m) => m.toJson()).toList()));
+                  .sublist(messages.length - 2000)
+                  .map((m) => m.toJson())
+                  .toList()
+            : messages.map((m) => m.toJson()).toList(),
+      ),
+    );
     await prefs.setInt('gd2_unseen', unseenCount);
     await prefs.setInt('gd2_unread_msg', unreadMessages);
     await prefs.setBool('gd2_pending_unlock', _pendingUnlock);
@@ -652,12 +691,22 @@ class SyncService extends ChangeNotifier {
   Future<bool> requestCode(String email) async {
     try {
       await SyncApi.post('requestCode', {'username': email.trim()});
-      lastError = null; notifyListeners(); return true;
-    } on SyncException catch (e) { lastError = e.message; notifyListeners(); return false; }
+      lastError = null;
+      notifyListeners();
+      return true;
+    } on SyncException catch (e) {
+      lastError = e.message;
+      notifyListeners();
+      return false;
+    }
   }
 
-  Future<void> register(String email, String password,
-      {required String code, String? nickname}) async {
+  Future<void> register(
+    String email,
+    String password, {
+    required String code,
+    String? nickname,
+  }) async {
     await _auth('register', email, password, code: code, nickname: nickname);
   }
 
@@ -665,8 +714,13 @@ class SyncService extends ChangeNotifier {
     await _auth('login', email, password);
   }
 
-  Future<void> _auth(String action, String email, String password,
-      {String? code, String? nickname}) async {
+  Future<void> _auth(
+    String action,
+    String email,
+    String password, {
+    String? code,
+    String? nickname,
+  }) async {
     try {
       final result = await SyncApi.post(action, {
         'username': email.trim(), 'password': password,
@@ -676,11 +730,24 @@ class SyncService extends ChangeNotifier {
         // 免得设备管理页在新登录、还没同步之前没有记录。
         'device': deviceId,
       });
+      final newAccountId = result['accountId'] as String?;
+      // 软登出会保留旧账号的密钥/身份供原账号重登；换成另一个账号时必须清掉，
+      // 否则新账号会用旧账号的数据密钥与情侣密钥加密，甚至串用旧身份。
+      if (newAccountId != null &&
+          newAccountId.isNotEmpty &&
+          _lastAccountId.isNotEmpty &&
+          _lastAccountId != newAccountId) {
+        await _resetAccountStateForSwitch();
+      }
       token = result['token'] as String?;
-      accountId = result['accountId'] as String?;
+      accountId = newAccountId;
+      _lastAccountId = newAccountId ?? _lastAccountId;
       username = (result['username'] as String?) ?? email.trim();
-      myName = (result['name'] as String?) ??
-          (nickname != null && nickname.trim().isNotEmpty ? nickname.trim() : email.trim().split('@').first);
+      myName =
+          (result['name'] as String?) ??
+          (nickname != null && nickname.trim().isNotEmpty
+              ? nickname.trim()
+              : email.trim().split('@').first);
       lastError = null;
       await _persist();
       // 云端头像落地，本地头像上传。
@@ -697,21 +764,68 @@ class SyncService extends ChangeNotifier {
       _suppressNextPush = false;
       _dirty = false; // 清掉登出前残留的待推送标记
       await syncNow(push: false);
-      _startLoop(); _seedPrevDoneState();
+      _startLoop();
+      _seedPrevDoneState();
       _attachStoreListener();
       unawaited(syncKeepAliveWithSession());
       onEvent?.call(CoupleEvent('登录成功', '欢迎你，$username', route: 'couple'));
-    } on SyncException catch (e) { lastError = e.message; }
+    } on SyncException catch (e) {
+      lastError = e.message;
+    }
     notifyListeners();
   }
 
   bool _softLogoutDone = false;
   bool _historyAdopted = false; // 首次同步静默采纳历史
 
+  /// 换账号登录时清掉上一个账号留在本机的密钥、身份与情侣状态。
+  Future<void> _resetAccountStateForSwitch() async {
+    _clearCoupleLocally(keepCoupleKey: false);
+    journalKeyBase64 = '';
+    journalKeyPrevBase64 = '';
+    recoveryCodesHash = '';
+    recoveryCodesPlain = '';
+    coupleKeyBase64 = '';
+    coupleKeyLegacyB64 = '';
+    coupleKeyExtras.clear();
+    _couplePrivB64 = '';
+    _couplePubB64 = '';
+    _coupleKeyVer = 0;
+    _couplePeerPubB64 = '';
+    _peerSharedKid = '';
+    _couplePeerPubPinned = '';
+    peerKeyChanged = false;
+    _peerIdentityPubB64 = '';
+    identityKeyChanged = false;
+    _identityPrivB64 = '';
+    _identityPubB64 = '';
+    pairFingerprintConfirmed = false;
+    _lastBindCode = '';
+    _pendingUnlock = false;
+    _restoreBlocked = false;
+    _unbindPending = false;
+    avatarPath = '';
+    myAvatarDataUrl = '';
+    partnerAvatarPath = '';
+    partnerAvatarDataUrl = '';
+    partnerEmail = '';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('gd2_locked_journal');
+      await prefs.remove('gd2_pending_couple_key_enc');
+      await prefs.remove('gd2_pending_couple_legacy_enc');
+      await prefs.remove('gd2_pending_identity_priv_enc');
+    } catch (_) {}
+  }
+
   /// 软登出：保留本地数据、数据密钥与情侣共享密钥
   /// （房间仍在服务端，重新登录后快照仍需 coupleKey 解密）。
   Future<void> _softLogout(String reason) async {
-    _stopLoop(); _store.removeListener(_onStoreChanged);
+    if (accountId != null && accountId!.isNotEmpty) {
+      _lastAccountId = accountId!;
+    }
+    _stopLoop();
+    _store.removeListener(_onStoreChanged);
     _clearCoupleLocally(keepCoupleKey: true);
     _historyAdopted = false;
     _suppressNextPush = false;
@@ -724,11 +838,15 @@ class SyncService extends ChangeNotifier {
       await prefs.remove('gd2_locked_journal');
       await prefs.remove('gd2_pending_couple_key_enc');
       await prefs.remove('gd2_pending_couple_legacy_enc');
+      await prefs.remove('gd2_pending_identity_priv_enc');
     } catch (_) {}
-    token = null; accountId = null; username = '';
+    token = null;
+    accountId = null;
+    username = '';
     lastError = null;
     _softLogoutDone = false; // 重新登录后允许再次触发
-    await _persist(); notifyListeners();
+    await _persist();
+    notifyListeners();
     onEvent?.call(CoupleEvent(reason, '本地数据已保留，重新登录后会自动恢复同步'));
   }
 
@@ -737,18 +855,26 @@ class SyncService extends ChangeNotifier {
     _dirty = false;
     // 先解绑再登出。
     if (roomId != null) {
-      try { await SyncApi.post('unbind', {'token': token}); } on SyncException catch (_) {}
+      try {
+        await SyncApi.post('unbind', {'token': token});
+      } on SyncException catch (_) {}
     }
     if (token != null) {
-      try { await SyncApi.post('logout', {'token': token}); } on SyncException catch (_) {}
+      try {
+        await SyncApi.post('logout', {'token': token});
+      } on SyncException catch (_) {}
     }
-    _stopLoop(); _store.removeListener(_onStoreChanged);
+    _stopLoop();
+    _store.removeListener(_onStoreChanged);
     _clearCoupleLocally();
     _identityPrivB64 = '';
     _identityPubB64 = '';
     _peerIdentityPubB64 = '';
     identityKeyChanged = false;
-    token = null; accountId = null; username = '';
+    token = null;
+    accountId = null;
+    username = '';
+    _lastAccountId = '';
     // 清理账号级数据：数据密钥/恢复码/头像。
     // 密钥另存到 last 键供解锁预填。
     try {
@@ -763,6 +889,7 @@ class SyncService extends ChangeNotifier {
       await prefs.remove('gd2_locked_journal');
       await prefs.remove('gd2_pending_couple_key_enc');
       await prefs.remove('gd2_pending_couple_legacy_enc');
+      await prefs.remove('gd2_pending_identity_priv_enc');
     } catch (_) {}
     journalKeyBase64 = '';
     journalKeyPrevBase64 = '';
@@ -776,26 +903,38 @@ class SyncService extends ChangeNotifier {
     partnerEmail = '';
     _keepAliveActive = false;
     await KeepAliveBridge.stop();
-    await _persist(); notifyListeners();
+    await _persist();
+    notifyListeners();
   }
 
   // ---- binding ----
 
   Future<void> ensureMyCode() async {
     if (!loggedIn || isBound) return;
-    if (status == CoupleStatus.waiting && myCode != null) { notifyListeners(); return; }
+    if (status == CoupleStatus.waiting && myCode != null) {
+      notifyListeners();
+      return;
+    }
     try {
       await _ensureCoupleKeyPair();
       await _ensureIdentityKeyPair();
-      final result = await SyncApi.post('createRoom',
-          {'token': token, 'name': myName, 'pubKey': _couplePubB64});
+      final result = await SyncApi.post('createRoom', {
+        'token': token,
+        'name': myName,
+        'pubKey': _couplePubB64,
+      });
       myCode = (result['code'] as String?) ?? myCode;
       // 绑定码缓存：配对成功后用于派生情侣共享密钥（本机保留）。
       if (myCode != null) _lastBindCode = myCode!;
-      unawaited((await SharedPreferences.getInstance())
-          .setString('gd2_last_bind_code', _lastBindCode));
+      unawaited(
+        (await SharedPreferences.getInstance()).setString(
+          'gd2_last_bind_code',
+          _lastBindCode,
+        ),
+      );
       roomId = result['roomId'] as String?;
-      status = CoupleStatus.waiting; lastError = null;
+      status = CoupleStatus.waiting;
+      lastError = null;
       _createGraceUntil = DateTime.now().add(const Duration(seconds: 20));
       await _persist();
     } on SyncException catch (e) {
@@ -817,17 +956,24 @@ class SyncService extends ChangeNotifier {
     try {
       await _ensureCoupleKeyPair();
       await _ensureIdentityKeyPair();
-      final result = await SyncApi.post('joinRoom',
-          {'token': token, 'code': trimmed, 'name': myName,
-           'pubKey': _couplePubB64});
+      final result = await SyncApi.post('joinRoom', {
+        'token': token,
+        'code': trimmed,
+        'name': myName,
+        'pubKey': _couplePubB64,
+      });
       roomId = result['roomId'] as String?;
       partnerAccountId = result['partnerAccountId'] as String?;
       partnerName = (result['partnerName'] as String?) ?? 'TA';
       final boundMs = result['boundAt'];
       if (boundMs is int) boundAt = boundMs;
-      myCode = null; status = CoupleStatus.bound; lastError = null;
+      myCode = null;
+      status = CoupleStatus.bound;
+      lastError = null;
       _unbindPending = false;
-      unseenCount = 0; unreadMessages = 0; partner = null;
+      unseenCount = 0;
+      unreadMessages = 0;
+      partner = null;
       _roomRev = 0; // 新房间从头拉全量
       _seedPrevDoneState(); // 绑定后首次完成也上报
       // 情侣共享密钥：由双方共知的绑定码在本地派生，不经网络传输。
@@ -845,7 +991,9 @@ class SyncService extends ChangeNotifier {
       // 绑定是显式动作：即使关闭自动备份也要把首轮快照送上去。
       await syncNow(push: true, manual: true);
       return;
-    } on SyncException catch (e) { lastError = e.message; }
+    } on SyncException catch (e) {
+      lastError = e.message;
+    }
     notifyListeners();
   }
 
@@ -859,7 +1007,9 @@ class SyncService extends ChangeNotifier {
         _unbindPending = true;
       }
     }
-    _stopLoop(); _store.removeListener(_onStoreChanged); _clearCoupleLocally();
+    _stopLoop();
+    _store.removeListener(_onStoreChanged);
+    _clearCoupleLocally();
     coupleKeyBase64 = '';
     _lastBindCode = '';
     _keepAliveActive = false;
@@ -876,8 +1026,10 @@ class SyncService extends ChangeNotifier {
       await prefs.remove('gd2_locked_journal');
       await prefs.remove('gd2_pending_couple_key_enc');
       await prefs.remove('gd2_pending_couple_legacy_enc');
+      await prefs.remove('gd2_pending_identity_priv_enc');
     } catch (_) {}
-    await _persist(); notifyListeners();
+    await _persist();
+    notifyListeners();
     unawaited(syncNow(push: true, manual: true));
   }
 
@@ -893,24 +1045,43 @@ class SyncService extends ChangeNotifier {
   }
 
   /// 抑制下下一次本地变更的自动推送（本地重置为种子数据时用）。
-  void suppressNextPush() { _suppressNextPush = true; }
+  void suppressNextPush() {
+    _suppressNextPush = true;
+  }
 
   void _clearCoupleLocally({bool keepCoupleKey = false}) {
-    roomId = null; partnerAccountId = null; myCode = null; partner = null;
+    roomId = null;
+    partnerAccountId = null;
+    myCode = null;
+    partner = null;
     // 软登出保留共享密钥与绑定码：房间未销毁，重新登录后解密依赖它们。
     if (!keepCoupleKey) {
-      coupleKeyBase64 = ''; _lastBindCode = '';
-      _couplePrivB64 = ''; _couplePubB64 = '';
-      coupleKeyLegacyB64 = ''; _coupleKeyVer = 0; _couplePeerPubB64 = '';
-      coupleKeyExtras.clear(); _peerSharedKid = '';
-      _couplePeerPubPinned = ''; peerKeyChanged = false;
-      _peerIdentityPubB64 = ''; identityKeyChanged = false;
+      coupleKeyBase64 = '';
+      _lastBindCode = '';
+      _couplePrivB64 = '';
+      _couplePubB64 = '';
+      coupleKeyLegacyB64 = '';
+      _coupleKeyVer = 0;
+      _couplePeerPubB64 = '';
+      coupleKeyExtras.clear();
+      _peerSharedKid = '';
+      _couplePeerPubPinned = '';
+      peerKeyChanged = false;
+      _peerIdentityPubB64 = '';
+      identityKeyChanged = false;
       pairFingerprintConfirmed = false;
     }
-    comments = []; messages = []; status = CoupleStatus.unbound;
-    lastSyncAt = 0; unseenCount = 0; unreadMessages = 0;
-    partnerAvatarPath = ''; partnerAvatarDataUrl = ''; partnerEmail = '';
-    boundAt = 0; anniversary = '';
+    comments = [];
+    messages = [];
+    status = CoupleStatus.unbound;
+    lastSyncAt = 0;
+    unseenCount = 0;
+    unreadMessages = 0;
+    partnerAvatarPath = '';
+    partnerAvatarDataUrl = '';
+    partnerEmail = '';
+    boundAt = 0;
+    anniversary = '';
     _roomRev = 0;
     _bindEpoch++;
   }
@@ -926,14 +1097,17 @@ class SyncService extends ChangeNotifier {
   /// 轮询间隔：留言板可见 2s；前台配合长轮询 1s 重连、后台 15s。
   /// 保活服务运行时后台也用 3s（配合服务端长轮询，等效秒级）。
   /// 网络类失败逐次翻倍，前台封顶 15s、后台封顶 45s。
-  static Duration pollInterval(
-      {required bool foreground,
-      required int failStreak,
-      bool boardVisible = false,
-      bool keepAlive = false}) {
+  static Duration pollInterval({
+    required bool foreground,
+    required int failStreak,
+    bool boardVisible = false,
+    bool keepAlive = false,
+  }) {
     final base = boardVisible
         ? _baseBoard
-        : (foreground ? _baseForeground : (keepAlive ? _baseKeepAlive : _baseBackground));
+        : (foreground
+              ? _baseForeground
+              : (keepAlive ? _baseKeepAlive : _baseBackground));
     if (failStreak <= 0) return base;
     final factor = 1 << (failStreak > 5 ? 5 : failStreak);
     final ms = base.inMilliseconds * factor;
@@ -1050,7 +1224,8 @@ class SyncService extends ChangeNotifier {
     try {
       final canExact = await Notify.instance.plugin
           .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>()
+            AndroidFlutterLocalNotificationsPlugin
+          >()
           ?.canScheduleExactNotifications();
       if (canExact == false) exact = false;
     } catch (_) {}
@@ -1133,17 +1308,27 @@ class SyncService extends ChangeNotifier {
   }
 
   /// 后台弹情侣通知（主引擎与保活引擎共用），同一个事件只弹一次。
-  Future<bool> notifyCoupleEventOnce(CoupleEvent event, {String? dedupKey}) async {
+  Future<bool> notifyCoupleEventOnce(
+    CoupleEvent event, {
+    String? dedupKey,
+  }) async {
     // 有稳定 id 就用 id：同一条消息重复文本也要各弹一次；
     // 没有 id 的系统事件才退回按内容去重。
-    final key = event.dedupKey ?? dedupKey ?? 'evt:${event.title}:${event.body}';
+    final key =
+        event.dedupKey ?? dedupKey ?? 'evt:${event.title}:${event.body}';
     if (await _alreadyNotified(key)) return false;
     if (event.isMessage) {
-      await Notify.instance.showCoupleMessage(event.title, event.body,
-          dedupKey: key);
+      await Notify.instance.showCoupleMessage(
+        event.title,
+        event.body,
+        dedupKey: key,
+      );
     } else {
-      await Notify.instance.showCoupleEvent(event.title, event.body,
-          dedupKey: key);
+      await Notify.instance.showCoupleEvent(
+        event.title,
+        event.body,
+        dedupKey: key,
+      );
     }
     return true;
   }
@@ -1167,23 +1352,30 @@ class SyncService extends ChangeNotifier {
     // 才需要在这里自己弹，否则同一条留言会弹两三次。
     if (onEvent == null) {
       final fresh = messages
-          .where((m) =>
-              !m.isSystem &&
-              m.byAccountId != accountId &&
-              m.byAccountId == partnerAccountId &&
-              m.createdAt > beforeMsgAt)
+          .where(
+            (m) =>
+                !m.isSystem &&
+                m.byAccountId != accountId &&
+                m.byAccountId == partnerAccountId &&
+                m.createdAt > beforeMsgAt,
+          )
           .toList();
       var notifiedMessages = 0;
       for (final m in fresh.take(3)) {
         if (await _alreadyNotified('msg:${m.id}')) continue;
-        await Notify.instance.showCoupleMessage(partnerName, m.text,
-            dedupKey: 'msg:${m.id}');
+        await Notify.instance.showCoupleMessage(
+          partnerName,
+          m.text,
+          dedupKey: 'msg:${m.id}',
+        );
         notifiedMessages++;
       }
       final newComments = comments
-          .where((c) =>
-              !beforeCommentIds.contains(c.id) &&
-              c.byAccountId == partnerAccountId)
+          .where(
+            (c) =>
+                !beforeCommentIds.contains(c.id) &&
+                c.byAccountId == partnerAccountId,
+          )
           .take(3)
           .toList();
       var notifiedComments = 0;
@@ -1197,8 +1389,9 @@ class SyncService extends ChangeNotifier {
             ? '${reactionLabel(c.emoji)} 了你的$what'
             : (c.text.isEmpty ? '点击查看' : c.text);
         final shown = await notifyCoupleEventOnce(
-            CoupleEvent('$partnerName 评价了你的$what', body),
-            dedupKey: 'cmt:${c.id}');
+          CoupleEvent('$partnerName 评价了你的$what', body),
+          dedupKey: 'cmt:${c.id}',
+        );
         if (shown) notifiedComments++;
       }
       final notified = notifiedMessages + notifiedComments;
@@ -1252,11 +1445,13 @@ class SyncService extends ChangeNotifier {
       // 未配对：sync 是空探活（服务端立即返回），低频即可。
       if (status == CoupleStatus.unbound) return const Duration(seconds: 15);
       return pollInterval(
-          foreground: _foreground,
-          failStreak: _failStreak,
-          boardVisible: _boardVisible,
-          keepAlive: _keepAliveActive);
+        foreground: _foreground,
+        failStreak: _failStreak,
+        boardVisible: _boardVisible,
+        keepAlive: _keepAliveActive,
+      );
     }
+
     void tick() {
       _pollTimer = Timer(nextInterval(), () {
         _pollTimer = null;
@@ -1285,7 +1480,8 @@ class SyncService extends ChangeNotifier {
     try {
       _netSub = Connectivity().onConnectivityChanged.listen((results) {
         if (_disposed) return;
-        final offline = results.isEmpty ||
+        final offline =
+            results.isEmpty ||
             results.every((r) => r == ConnectivityResult.none);
         if (offline == _offline) return;
         _offline = offline;
@@ -1302,8 +1498,10 @@ class SyncService extends ChangeNotifier {
   }
 
   void _stopLoop() {
-    _pollTimer?.cancel(); _pollTimer = null;
-    _pushDebounce?.cancel(); _pushDebounce = null;
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    _pushDebounce?.cancel();
+    _pushDebounce = null;
   }
 
   void _attachStoreListener() {
@@ -1341,10 +1539,14 @@ class SyncService extends ChangeNotifier {
   }
 
   void _seedPrevDoneState() {
-    _prevDoneState.clear(); _prevRecurCount.clear();
+    _prevDoneState.clear();
+    _prevRecurCount.clear();
     for (final t in _store.data.tasks) {
-      if (t.isRecurring) { _prevRecurCount[t.id] = t.doneDates.length; }
-      else { _prevDoneState[t.id] = t.done; }
+      if (t.isRecurring) {
+        _prevRecurCount[t.id] = t.doneDates.length;
+      } else {
+        _prevDoneState[t.id] = t.done;
+      }
     }
   }
 
@@ -1359,8 +1561,12 @@ class SyncService extends ChangeNotifier {
     });
   }
 
-  Future<void> syncNow({required bool push, bool forceShort = false,
-      bool manual = false, void Function(bool pushed)? onPushResult}) async {
+  Future<void> syncNow({
+    required bool push,
+    bool forceShort = false,
+    bool manual = false,
+    void Function(bool pushed)? onPushResult,
+  }) async {
     if (_disposed) {
       onPushResult?.call(false);
       return;
@@ -1396,7 +1602,8 @@ class SyncService extends ChangeNotifier {
       onPushResult?.call(false);
       return;
     }
-    if (status == CoupleStatus.waiting && _createGraceUntil != null &&
+    if (status == CoupleStatus.waiting &&
+        _createGraceUntil != null &&
         DateTime.now().isBefore(_createGraceUntil!)) {
       return;
     }
@@ -1467,8 +1674,11 @@ class SyncService extends ChangeNotifier {
           payload['snapshot'] = snapshot;
         }
       }
-      final result = await SyncApi.post('sync', payload,
-          timeoutOverride: longPoll ? const Duration(seconds: 40) : null);
+      final result = await SyncApi.post(
+        'sync',
+        payload,
+        timeoutOverride: longPoll ? const Duration(seconds: 40) : null,
+      );
       // 服务端有响应即视为在线，恢复实时节奏。
       if (_failStreak > 0 || _offline) {
         _failStreak = 0;
@@ -1477,7 +1687,8 @@ class SyncService extends ChangeNotifier {
       }
 
       // 会话已切换（登出/换号/解绑）：丢弃过期结果。
-      if (_disposed || sessionToken != token ||
+      if (_disposed ||
+          sessionToken != token ||
           sessionAccount != accountId ||
           sessionEpoch != _bindEpoch) {
         return;
@@ -1497,13 +1708,15 @@ class SyncService extends ChangeNotifier {
         if (result['roomActive'] == false && status != CoupleStatus.unbound) {
           final wasBound = isBound;
           final name = partnerName;
-          _stopLoop(); _store.removeListener(_onStoreChanged);
+          _stopLoop();
+          _store.removeListener(_onStoreChanged);
           _clearCoupleLocally();
           await _persist();
-          onEvent?.call(wasBound
-              ? CoupleEvent('绑定已解除',
-                  '$name 解除了情侣绑定，重新输入 TA 的绑定码即可再次配对')
-              : CoupleEvent('绑定码已失效', '请重新生成绑定码'));
+          onEvent?.call(
+            wasBound
+                ? CoupleEvent('绑定已解除', '$name 解除了情侣绑定，重新输入 TA 的绑定码即可再次配对')
+                : CoupleEvent('绑定码已失效', '请重新生成绑定码'),
+          );
         }
         notifyListeners();
         return;
@@ -1543,7 +1756,10 @@ class SyncService extends ChangeNotifier {
         _softLogout('登录已过期');
       }
       notifyListeners();
-    } catch (e, stack) { debugPrint('sync error: $e\n$stack'); lastError = '同步出错了，稍后会自动重试'; notifyListeners();
+    } catch (e, stack) {
+      debugPrint('sync error: $e\n$stack');
+      lastError = '同步出错了，稍后会自动重试';
+      notifyListeners();
     } finally {
       _syncing = false;
       // 在途期间 markSeen 过：立即以短请求补发已读回执（不等下一轮询）。
@@ -1557,8 +1773,7 @@ class SyncService extends ChangeNotifier {
   /// 各分区数据的未压缩体积估算（Byte），用于「数据体积」诊断。
   Future<Map<String, int>> snapshotSizeReport() async {
     final data = _store.data.toJson();
-    int sizeOf(Object? v) =>
-        utf8.encode(v == null ? '' : jsonEncode(v)).length;
+    int sizeOf(Object? v) => utf8.encode(v == null ? '' : jsonEncode(v)).length;
     const own = {'tasks', 'lists', 'habits', 'journal'};
     final tasks = sizeOf(data['tasks']) + sizeOf(data['lists']);
     final habits = sizeOf(data['habits']);
@@ -1593,8 +1808,7 @@ class SyncService extends ChangeNotifier {
     String journalCipher;
     try {
       final key = JournalCrypto.keyFromBase64(await getOrCreateJournalKey());
-      journalCipher =
-          await JournalCrypto.encrypt(jsonEncode(journal), key);
+      journalCipher = await JournalCrypto.encrypt(jsonEncode(journal), key);
     } catch (e) {
       debugPrint('journal encrypt failed: $e');
       lastError = '日记加密失败，这次先不备份';
@@ -1622,23 +1836,27 @@ class SyncService extends ChangeNotifier {
     // 恢复码能恢复全部数据的原因：coupleKey 用数据密钥加密后随私有包上传。
     // 换机时用恢复码派生出数据密钥，就能解开 coupleKey 和共享包，密钥不经过网络。
     if (coupleKeyBase64.isNotEmpty) {
-      priv['coupleKeyEnc'] =
-          await JournalCrypto.encryptWithBase64(
-              journalKeyBase64, coupleKeyBase64);
+      priv['coupleKeyEnc'] = await JournalCrypto.encryptWithBase64(
+        journalKeyBase64,
+        coupleKeyBase64,
+      );
     }
     // 协商出的备用密钥也一起备份，否则换机只恢复主密钥，对方用备用密钥
     // 加密的旧内容就再也解不开了。
     if (coupleKeyLegacyB64.isNotEmpty) {
-      priv['coupleKeyLegacyEnc'] =
-          await JournalCrypto.encryptWithBase64(
-              journalKeyBase64, coupleKeyLegacyB64);
+      priv['coupleKeyLegacyEnc'] = await JournalCrypto.encryptWithBase64(
+        journalKeyBase64,
+        coupleKeyLegacyB64,
+      );
     }
     // 身份私钥随数据密钥加密备份：换机后身份不变，安全码仍然对得上。
     // 公钥不算秘密，直接明文放进去，恢复时省一次推导。
     if (_identityPrivB64.isNotEmpty && journalKeyBase64.isNotEmpty) {
       try {
         priv['identityPrivEnc'] = await JournalCrypto.encryptWithBase64(
-            journalKeyBase64, _identityPrivB64);
+          journalKeyBase64,
+          _identityPrivB64,
+        );
         if (_identityPubB64.isNotEmpty) {
           priv['identityPub'] = _identityPubB64;
         }
@@ -1647,18 +1865,24 @@ class SyncService extends ChangeNotifier {
     // 更早几代的共享密钥也要能跟着恢复，否则换机后老内容就没钥匙了。
     if (coupleKeyExtras.isNotEmpty) {
       priv['coupleKeysExtraEnc'] = await JournalCrypto.encryptWithBase64(
-          journalKeyBase64, jsonEncode(coupleKeyExtras));
+        journalKeyBase64,
+        jsonEncode(coupleKeyExtras),
+      );
     }
     final out = <String, dynamic>{
       'v': 2,
       'priv': priv,
+      if (journalKeyBase64.isNotEmpty)
+        'journal_kid': coupleKid(journalKeyBase64),
     };
     if (coupleKeyBase64.isNotEmpty) {
       // 已配对：用双方共享密钥加密，对方也能解。
       out['shared_enc'] = true;
       out['shared_key'] = 'couple';
       out['shared'] = await JournalCrypto.encryptWithBase64(
-          coupleKeyBase64, jsonEncode(shared));
+        coupleKeyBase64,
+        jsonEncode(shared),
+      );
       // 告诉对方这份密文是用哪把密钥加的，方便它对不上时补协商。
       out['shared_kid'] = coupleKid(coupleKeyBase64);
     } else if (isBound) {
@@ -1673,7 +1897,9 @@ class SyncService extends ChangeNotifier {
       out['shared_enc'] = true;
       out['shared_key'] = 'own';
       out['shared'] = await JournalCrypto.encryptWithBase64(
-          journalKeyBase64, jsonEncode(shared));
+        journalKeyBase64,
+        jsonEncode(shared),
+      );
     } else {
       _sharedKeyMissing = true;
       out['shared_enc'] = false;
@@ -1687,7 +1913,10 @@ class SyncService extends ChangeNotifier {
   /// - v1 旧格式：journal 密文信封 + 明文其余字段 + sharedJournal 明文旁路。
   /// 返回 null = 无法解读（如缺密钥），调用方按空数据处理。
 
-  Future<void> _applySyncResult(Map<String, dynamic> result, {required bool pushed}) async {
+  Future<void> _applySyncResult(
+    Map<String, dynamic> result, {
+    required bool pushed,
+  }) async {
     final events = <CoupleEvent>[];
     var preserveLastError = false;
     // 本方法内有多个 await（解密/派生/落盘），期间会话可能已切换
@@ -1696,7 +1925,9 @@ class SyncService extends ChangeNotifier {
     final applyToken = token;
     bool sessionStale() => applyEpoch != _bindEpoch || applyToken != token;
     final roomActive = result['roomActive'] == true;
-    final inCreateGrace = _createGraceUntil != null && DateTime.now().isBefore(_createGraceUntil!);
+    final inCreateGrace =
+        _createGraceUntil != null &&
+        DateTime.now().isBefore(_createGraceUntil!);
     // 云端有加密备份、本机却解不开：绝不能推。push 会用本机密钥重新加密
     // 原备份，密钥可能不同，旧恢复码从此解不开，等于毁掉备份。重装后没有
     // 密钥，或本机密钥与云端对不上（比如另一次生成恢复码后重装），都会走到
@@ -1704,15 +1935,17 @@ class SyncService extends ChangeNotifier {
     if (!_pendingUnlock) {
       final own = result['serverSnapshot'];
       final ownRaw = (own is Map && own['data'] is Map) ? own['data'] : own;
-      if (ownRaw is Map && ownRaw['v'] == 2 &&
+      if (ownRaw is Map &&
+          ownRaw['v'] == 2 &&
           ownRaw['shared_enc'] == true &&
           ownRaw['shared'] is String) {
-        final readable =
-            await _tryDecryptShared(ownRaw['shared'] as String,
-                allowOwnKey: true,
-                hint: ownRaw['shared_key'] is String
-                    ? ownRaw['shared_key'] as String
-                    : null);
+        final readable = await _tryDecryptShared(
+          ownRaw['shared'] as String,
+          allowOwnKey: true,
+          hint: ownRaw['shared_key'] is String
+              ? ownRaw['shared_key'] as String
+              : null,
+        );
         if (readable == null) {
           // 这里不能因为「本机看起来未配对」就覆盖云端。
           // 换新手机登录已绑定账号时，本地 status 在认领之前仍是 unbound，
@@ -1725,8 +1958,8 @@ class SyncService extends ChangeNotifier {
           final journalEnv = (ownRaw['priv'] as Map?)?['journal'];
           final lockedCipher =
               (journalEnv is Map && journalEnv['_encrypted'] is String)
-                  ? journalEnv['_encrypted'] as String
-                  : null;
+              ? journalEnv['_encrypted'] as String
+              : null;
           if (lockedCipher != null && lockedCipher.isNotEmpty) {
             try {
               final prefs1 = await SharedPreferences.getInstance();
@@ -1744,17 +1977,21 @@ class SyncService extends ChangeNotifier {
     await _mergeDeviceSnapshots(result);
     if (!roomActive && status == CoupleStatus.waiting && inCreateGrace) {
       lastSyncAt = DateTime.now().millisecondsSinceEpoch;
-      notifyListeners(); return;
+      notifyListeners();
+      return;
     }
     if (!roomActive) {
       var wasBound = false;
       if (status != CoupleStatus.unbound) {
         wasBound = isBound;
-        _stopLoop(); _store.removeListener(_onStoreChanged); _clearCoupleLocally();
+        _stopLoop();
+        _store.removeListener(_onStoreChanged);
+        _clearCoupleLocally();
         await _persist();
         if (wasBound) {
-          events.add(CoupleEvent('绑定已解除',
-              '$partnerName 解除了情侣绑定，重新输入 TA 的绑定码即可再次配对'));
+          events.add(
+            CoupleEvent('绑定已解除', '$partnerName 解除了情侣绑定，重新输入 TA 的绑定码即可再次配对'),
+          );
         } else {
           events.add(CoupleEvent('绑定码已失效', '请重新生成绑定码'));
         }
@@ -1762,8 +1999,11 @@ class SyncService extends ChangeNotifier {
       _restoreBlocked = false;
       _pendingUnlock = false;
       lastSyncAt = DateTime.now().millisecondsSinceEpoch;
-      await _persist(); notifyListeners();
-      for (final e in events) { onEvent?.call(e); }
+      await _persist();
+      notifyListeners();
+      for (final e in events) {
+        onEvent?.call(e);
+      }
       // 只有确实从绑定态掉下来才立刻用本机密钥重推一次：云端那个槽还是
       // 共享密钥加密的，不重推的话下一轮会被守卫判成「备份锁住了」。
       // 本来就没有房间的账号（未配对、纯云备份）不能走这里，每轮拉取都
@@ -1794,7 +2034,8 @@ class SyncService extends ChangeNotifier {
     }
     if (pAid != null && result['memberInfo'] is Map) {
       final info = Map<String, dynamic>.from(
-          (result['memberInfo'] as Map)[pAid] as Map? ?? {});
+        (result['memberInfo'] as Map)[pAid] as Map? ?? {},
+      );
       final email = (info['email'] as String?) ?? '';
       if (email != partnerEmail) {
         partnerEmail = email;
@@ -1808,7 +2049,10 @@ class SyncService extends ChangeNotifier {
     if (status == CoupleStatus.waiting && pAid != null) {
       partnerAccountId = pAid;
       partnerName = (result['partnerName'] as String?) ?? 'TA';
-      status = CoupleStatus.bound; unseenCount = 0; unreadMessages = 0; myCode = null;
+      status = CoupleStatus.bound;
+      unseenCount = 0;
+      unreadMessages = 0;
+      myCode = null;
       // 发起方在首次拿到对方账号时派生共享密钥（绑定码已在本机缓存）。
       if (coupleKeyBase64.isEmpty) await _deriveCoupleKey();
       // 配对成立时补齐轮询、本地变更监听与完成态基线。
@@ -1860,9 +2104,8 @@ class SyncService extends ChangeNotifier {
     final partnerIdPub = result['partnerIdentityPub'];
     // 对方公钥只有在验过签名（或对方还是没有身份密钥的老版本）之后才允许用。
     // 验签不过就一律不动：不固定、不协商、不改共享密钥。
-    var peerPubTrusted = partnerPub is String &&
-        partnerPub.isNotEmpty &&
-        isBound;
+    var peerPubTrusted =
+        partnerPub is String && partnerPub.isNotEmpty && isBound;
     if (peerPubTrusted) {
       final hasIdentity = partnerIdPub is String && partnerIdPub.isNotEmpty;
       if (hasIdentity) {
@@ -1870,7 +2113,10 @@ class SyncService extends ChangeNotifier {
         var ok = false;
         if (peerSig is String && peerSig.isNotEmpty) {
           ok = await JournalCrypto.verifyIdentity(
-              partnerIdPub, base64Decode(partnerPub), peerSig);
+            partnerIdPub,
+            base64Decode(partnerPub),
+            peerSig,
+          );
         }
         if (!ok) {
           // 签名缺失或对不上：公钥可能是服务端换的，按不可信处理。
@@ -1901,8 +2147,7 @@ class SyncService extends ChangeNotifier {
         _couplePeerPubPinned = partnerPub;
         await _persist();
       }
-      final peerHasIdentity =
-          partnerIdPub is String && partnerIdPub.isNotEmpty;
+      final peerHasIdentity = partnerIdPub is String && partnerIdPub.isNotEmpty;
       await _upgradeToX25519Key(partnerPub, promoteMain: peerHasIdentity);
     }
     if (status == CoupleStatus.waiting) {
@@ -1964,15 +2209,15 @@ class SyncService extends ChangeNotifier {
           debugPrint('partner snapshot undecryptable, keep current view');
         } else {
           await _mirrorPeerSharedKid(snapshot, events);
-          _applyPartnerSnapshot(
-              decryptedPartner, stamp, pAid, result, events);
+          _applyPartnerSnapshot(decryptedPartner, stamp, pAid, result, events);
         }
       }
     }
     final adoptSilently = !_historyAdopted;
     _historyAdopted = true;
     final incomingComments = <CoupleComment>[];
-    for (final e in ((result['comments'] as List?) ?? const []).whereType<Map>()) {
+    for (final e
+        in ((result['comments'] as List?) ?? const []).whereType<Map>()) {
       final m = Map<String, dynamic>.from(e);
       // 评价正文是密文，先用共享密钥还原再展示。
       if ((m['enc'] ?? false) == true && m['text'] is String) {
@@ -1985,25 +2230,50 @@ class SyncService extends ChangeNotifier {
     for (final c in incomingComments) {
       if (knownComments.contains(c.id)) continue;
       if (adoptSilently) continue;
-      if (c.byAccountId == partnerAccountId && c.targetOwnerAccountId == accountId) {
-        final what = switch (c.targetKind) { kindJournal => '日记', kindHabit => '习惯', _ => '任务' };
+      if (c.byAccountId == partnerAccountId &&
+          c.targetOwnerAccountId == accountId) {
+        final what = switch (c.targetKind) {
+          kindJournal => '日记',
+          kindHabit => '习惯',
+          _ => '任务',
+        };
         if (c.kind == 'emoji') {
-          events.add(CoupleEvent('$partnerName ${reactionLabel(c.emoji)}了你的$what', '点击查看',
-              isMessage: true, dedupKey: 'cmt:${c.id}'));
+          events.add(
+            CoupleEvent(
+              '$partnerName ${reactionLabel(c.emoji)}了你的$what',
+              '点击查看',
+              isMessage: true,
+              dedupKey: 'cmt:${c.id}',
+            ),
+          );
         } else {
-          events.add(CoupleEvent('$partnerName 评价了你的$what',
+          events.add(
+            CoupleEvent(
+              '$partnerName 评价了你的$what',
               c.text.isEmpty ? '点击查看' : c.text,
-              isMessage: true, dedupKey: 'cmt:${c.id}'));
+              isMessage: true,
+              dedupKey: 'cmt:${c.id}',
+            ),
+          );
         }
       }
     }
     final localComments = comments;
-    comments = incomingComments.where((c) => c.byAccountId == partnerAccountId || c.byAccountId == accountId).toList();
+    comments = incomingComments
+        .where(
+          (c) =>
+              c.byAccountId == partnerAccountId || c.byAccountId == accountId,
+        )
+        .toList();
     // 保留本地已回显但服务端列表尚未包含的条目（并发轮询的整表替换不能吃掉刚发的）。
     final incomingCommentIds = incomingComments.map((c) => c.id).toSet();
-    comments.addAll(localComments.where((c) =>
-        !incomingCommentIds.contains(c.id) &&
-        (c.byAccountId == accountId || c.byAccountId == partnerAccountId)));
+    comments.addAll(
+      localComments.where(
+        (c) =>
+            !incomingCommentIds.contains(c.id) &&
+            (c.byAccountId == accountId || c.byAccountId == partnerAccountId),
+      ),
+    );
     comments.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     if (comments.length > 1200) comments = comments.sublist(0, 1200);
     final incomingMessages = ((result['messages'] as List?) ?? const [])
@@ -2030,19 +2300,29 @@ class SyncService extends ChangeNotifier {
       if (adoptSilently) continue;
       if (m.byAccountId == accountId) continue; // 自己发的动态不回显
       if (m.isSystem) {
-        events.add(CoupleEvent('$partnerName 的动态', m.text,
-            dedupKey: 'sys:${m.id}'));
+        events.add(
+          CoupleEvent('$partnerName 的动态', m.text, dedupKey: 'sys:${m.id}'),
+        );
       } else if (m.byAccountId == partnerAccountId) {
-        events.add(CoupleEvent(partnerName, m.text,
-            isMessage: true, dedupKey: 'msg:${m.id}'));
+        events.add(
+          CoupleEvent(
+            partnerName,
+            m.text,
+            isMessage: true,
+            dedupKey: 'msg:${m.id}',
+          ),
+        );
         unreadMessages++;
       }
     }
     final localMessages = messages;
     messages = decodedMessages.toList();
     final incomingMessageIds = decodedMessages.map((m) => m.id).toSet();
-    messages.addAll(localMessages
-        .where((m) => !incomingMessageIds.contains(m.id) && !m.isSystem));
+    messages.addAll(
+      localMessages.where(
+        (m) => !incomingMessageIds.contains(m.id) && !m.isSystem,
+      ),
+    );
     messages.sort((a, b) => a.createdAt.compareTo(b.createdAt));
     if (messages.length > 2000) {
       messages = messages.sublist(messages.length - 2000);
@@ -2078,9 +2358,11 @@ class SyncService extends ChangeNotifier {
         _olderBeforeAt = nextAt;
         _olderBeforeId = nextId;
         _olderRounds++;
-        unawaited(Future<void>.delayed(const Duration(milliseconds: 800), () {
-          if (!_disposed && loggedIn) syncNow(push: false);
-        }));
+        unawaited(
+          Future<void>.delayed(const Duration(milliseconds: 800), () {
+            if (!_disposed && loggedIn) syncNow(push: false);
+          }),
+        );
       } else {
         _olderBeforeAt = 0;
         _olderBeforeId = '';
@@ -2089,7 +2371,6 @@ class SyncService extends ChangeNotifier {
       _olderBeforeAt = 0;
       _olderBeforeId = '';
       _olderRounds = 0;
-
     }
     lastSyncAt = DateTime.now().millisecondsSinceEpoch;
     if (pushed) {
@@ -2103,10 +2384,13 @@ class SyncService extends ChangeNotifier {
     if (!adoptSilently) unseenCount += events.length;
     // 处理期间会话已切换：不再把处理中途拼出的状态写回磁盘。
     if (_disposed || sessionStale()) return;
-    await _persist(); notifyListeners();
+    await _persist();
+    notifyListeners();
     // 会话在处理期间切换：事件不再派发（弹「绑定成功」到已登出界面）。
     if (!_disposed && !sessionStale()) {
-      for (final e in events) { onEvent?.call(e); }
+      for (final e in events) {
+        onEvent?.call(e);
+      }
     }
   }
 
@@ -2122,8 +2406,9 @@ class SyncService extends ChangeNotifier {
       if (item is! Map) continue;
       final data0 = item['data'];
       if (data0 is! Map) continue;
-      final decrypted =
-          await _decryptSnapshot(Map<String, dynamic>.from(data0));
+      final decrypted = await _decryptSnapshot(
+        Map<String, dynamic>.from(data0),
+      );
       if (decrypted == null) continue;
       // 共享日记在 shared 包的并列键里，先并入 journal 供合并。
       final deviceSharedJournal = decrypted.remove('sharedJournal');
@@ -2141,10 +2426,10 @@ class SyncService extends ChangeNotifier {
           final ts = value is int
               ? value
               : value is num && value.isFinite
-                  ? value.toInt()
-                  : value is String
-                      ? int.tryParse(value)
-                      : null;
+              ? value.toInt()
+              : value is String
+              ? int.tryParse(value)
+              : null;
           if (ts != null) theirTombs[entry.key.toString()] = ts;
         }
       }
@@ -2159,7 +2444,9 @@ class SyncService extends ChangeNotifier {
     }
     // 墓碑无论内容是否变化都要落地：丢弃会让其他设备删除的
     // 实体在本机复活。
-    _store.tombstones..clear()..addAll(mergedTombs);
+    _store.tombstones
+      ..clear()
+      ..addAll(mergedTombs);
     // 合并结果与本地一致时不做无谓的 replaceData 与重推。
     final changed =
         jsonEncode(merged.toJson()) != jsonEncode(_store.data.toJson());
@@ -2174,11 +2461,12 @@ class SyncService extends ChangeNotifier {
   /// 应用已解密的伴侣快照：仅当时间戳更新时替换，并派发完成事件、
   /// 回流共同编辑改动。解密失败时调用方跳过整个方法。
   void _applyPartnerSnapshot(
-      Map<String, dynamic> decryptedPartner,
-      int stamp,
-      String pAid,
-      Map<String, dynamic> result,
-      List<CoupleEvent> events) {
+    Map<String, dynamic> decryptedPartner,
+    int stamp,
+    String pAid,
+    Map<String, dynamic> result,
+    List<CoupleEvent> events,
+  ) {
     // 对方共享日记在解密后的数据里，并入 journal 供展示。
     final sharedMap = decryptedPartner.remove('sharedJournal');
     if (sharedMap is Map && sharedMap.isNotEmpty) {
@@ -2200,8 +2488,12 @@ class SyncService extends ChangeNotifier {
           final before = old.data.tasks.firstWhereOrNull((x) => x.id == t.id);
           if (before == null) continue;
           if (t.isRecurring) {
-            if (t.doneDates.where((k) => !before.doneDates.contains(k)).isNotEmpty) {
-              events.add(CoupleEvent('$partnerName 完成了一项', '「${t.title}」已打勾完成'));
+            if (t.doneDates
+                .where((k) => !before.doneDates.contains(k))
+                .isNotEmpty) {
+              events.add(
+                CoupleEvent('$partnerName 完成了一项', '「${t.title}」已打勾完成'),
+              );
             }
           } else if (t.done && !before.done) {
             events.add(CoupleEvent('$partnerName 完成了一项', '「${t.title}」已打勾完成'));
@@ -2213,12 +2505,12 @@ class SyncService extends ChangeNotifier {
     if (partner!.name != partnerName) partnerName = partner!.name;
     // 共同编辑回流：TA 的勾选/新增合并进本地清单后立刻推送，
     // TA 下次拉到新快照时修剪自己的 overlay。
-    if (incoming.data.coedits.isNotEmpty &&
-        _store.applyCoEdits(incoming.data.coedits)) {
+    if (partner!.data.coedits.isNotEmpty &&
+        _store.applyCoEdits(partner!.data.coedits)) {
       _dirty = true;
       unawaited(syncNow(push: true));
     } else {
-      _store.pruneCoEdits(incoming.data);
+      _store.pruneCoEdits(partner!.data);
     }
   }
 
@@ -2247,8 +2539,10 @@ class SyncService extends ChangeNotifier {
               journalKeyBase64.isEmpty) {
             return null; // 上层补派生后重试
           }
-          final plain = await _tryDecryptShared(raw['shared'] as String,
-              allowOwnKey: true);
+          final plain = await _tryDecryptShared(
+            raw['shared'] as String,
+            allowOwnKey: true,
+          );
           if (plain == null) return null;
           try {
             return Map<String, dynamic>.from(jsonDecode(plain) as Map);
@@ -2283,7 +2577,9 @@ class SyncService extends ChangeNotifier {
         }
       }
       return copy;
-    } catch (_) { return null; }
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 自己账号的全量解密（恢复备份/解锁流程用，与 _decryptSnapshot 的
@@ -2295,7 +2591,8 @@ class SyncService extends ChangeNotifier {
     try {
       final snap = Map<String, dynamic>.from(snapshot as Map);
       final raw = Map<String, dynamic>.from(
-          (snap['data'] is Map ? snap['data'] : snap) as Map);
+        (snap['data'] is Map ? snap['data'] : snap) as Map,
+      );
       if (raw['v'] != 2) {
         return await _decryptSnapshot(snapshot);
       }
@@ -2323,26 +2620,30 @@ class SyncService extends ChangeNotifier {
       }
       // ---- 恢复身份密钥（换机后安全码仍然连续）----
       final idPrivEnc = priv['identityPrivEnc'];
-      if (idPrivEnc is String && idPrivEnc.isNotEmpty &&
-          journalKeyBase64.isNotEmpty) {
-        try {
-          final idPlain = await _tryDecryptJournal(idPrivEnc);
-          if (idPlain != null && idPlain.isNotEmpty) {
-            final derived =
-                await JournalCrypto.identityPublicFromPrivate(idPlain);
-            final idPub = priv['identityPub'];
-            if (idPub is String && idPub.isNotEmpty && idPub != derived) {
-              debugPrint('恢复的身份公钥与私钥不一致，丢弃并重建');
-              _identityPrivB64 = '';
-              _identityPubB64 = '';
-              await _ensureIdentityKeyPair();
-            } else {
-              _identityPrivB64 = idPlain;
-              _identityPubB64 = derived;
-              await _persist();
+      if (idPrivEnc is String && idPrivEnc.isNotEmpty) {
+        if (journalKeyBase64.isEmpty) {
+          copy['_identityPrivEncPending'] = idPrivEnc;
+        } else {
+          try {
+            final idPlain = await _tryDecryptJournal(idPrivEnc);
+            if (idPlain != null && idPlain.isNotEmpty) {
+              final derived = await JournalCrypto.identityPublicFromPrivate(
+                idPlain,
+              );
+              final idPub = priv['identityPub'];
+              if (idPub is String && idPub.isNotEmpty && idPub != derived) {
+                debugPrint('恢复的身份公钥与私钥不一致，丢弃并重建');
+                _identityPrivB64 = '';
+                _identityPubB64 = '';
+                await _ensureIdentityKeyPair();
+              } else {
+                _identityPrivB64 = idPlain;
+                _identityPubB64 = derived;
+                await _persist();
+              }
             }
-          }
-        } catch (_) {}
+          } catch (_) {}
+        }
       }
       // ---- 先恢复 coupleKeyEnc（解不开则留 pending，解锁后再试）----
       // 必须放在解共享包之前：数据密钥可用时能救回 coupleKey，
@@ -2367,7 +2668,8 @@ class SyncService extends ChangeNotifier {
       }
       // 更早几代的共享密钥
       final extrasEnc = priv['coupleKeysExtraEnc'];
-      if (extrasEnc is String && extrasEnc.isNotEmpty &&
+      if (extrasEnc is String &&
+          extrasEnc.isNotEmpty &&
           journalKeyBase64.isNotEmpty) {
         try {
           final plain = await _tryDecryptJournal(extrasEnc);
@@ -2402,8 +2704,10 @@ class SyncService extends ChangeNotifier {
       // ---- shared：任务/清单/习惯/倒数日 ----
       Map<String, dynamic>? shared;
       if (raw['shared_enc'] == true) {
-        final plain = await _tryDecryptShared(raw['shared'] as String,
-            allowOwnKey: true);
+        final plain = await _tryDecryptShared(
+          raw['shared'] as String,
+          allowOwnKey: true,
+        );
         if (plain != null) {
           try {
             shared = Map<String, dynamic>.from(jsonDecode(plain) as Map);
@@ -2477,6 +2781,7 @@ class SyncService extends ChangeNotifier {
       await prefs.remove('gd2_locked_journal');
       await prefs.remove('gd2_pending_couple_key_enc');
       await prefs.remove('gd2_pending_couple_legacy_enc');
+      await prefs.remove('gd2_pending_identity_priv_enc');
     } catch (_) {}
     // 起一把新的本机数据密钥：旧密钥可能根本解不开云端，留着没意义。
     journalKeyBase64 = '';
@@ -2506,8 +2811,12 @@ class SyncService extends ChangeNotifier {
     final sessionEpoch = _bindEpoch;
     // 恢复不带 since，取全量快照。
     try {
-      final result = await SyncApi.post('sync',
-          {'token': token, 'name': myName, 'device': deviceId});
+      final result = await SyncApi.post('sync', {
+        'token': token,
+        'name': myName,
+        'device': deviceId,
+        'wantLatest': true,
+      });
       if (result is! Map) return false;
       if (sessionToken != token || sessionEpoch != _bindEpoch) return false;
       final snap = result['serverSnapshot'];
@@ -2523,8 +2832,8 @@ class SyncService extends ChangeNotifier {
           final prefs1 = await SharedPreferences.getInstance();
           await prefs1.setString('gd2_locked_journal', lockedCipher);
         }
-        _pendingUnlock = true;   // 解锁前禁止自动上传
-        _restoreBlocked = true;  // 恢复成功前一律不推，防止空数据盖掉云端
+        _pendingUnlock = true; // 解锁前禁止自动上传
+        _restoreBlocked = true; // 恢复成功前一律不推，防止空数据盖掉云端
         await _persist();
         lastError = '云端备份已加密，需要恢复码解锁';
         notifyListeners();
@@ -2541,15 +2850,24 @@ class SyncService extends ChangeNotifier {
       final ckPending = decrypted['_coupleKeyEncPending'] as String?;
       final ckLegacyPending =
           decrypted['_coupleKeyLegacyEncPending'] as String?;
+      final idPrivPending = decrypted['_identityPrivEncPending'] as String?;
       if (ckPending != null && ckPending.isNotEmpty) {
         await prefs0.setString('gd2_pending_couple_key_enc', ckPending);
       } else {
         await prefs0.remove('gd2_pending_couple_key_enc');
       }
       if (ckLegacyPending != null && ckLegacyPending.isNotEmpty) {
-        await prefs0.setString('gd2_pending_couple_legacy_enc', ckLegacyPending);
+        await prefs0.setString(
+          'gd2_pending_couple_legacy_enc',
+          ckLegacyPending,
+        );
       } else {
         await prefs0.remove('gd2_pending_couple_legacy_enc');
+      }
+      if (idPrivPending != null && idPrivPending.isNotEmpty) {
+        await prefs0.setString('gd2_pending_identity_priv_enc', idPrivPending);
+      } else {
+        await prefs0.remove('gd2_pending_identity_priv_enc');
       }
       // 恢复完成前抑制自动推送；未解密的日记密文留存，供设置页稍后解锁。
       final lockedCipher = decrypted['_lockedJournal'] as String?;
@@ -2568,7 +2886,9 @@ class SyncService extends ChangeNotifier {
         _seedPrevDoneState();
         _suppressStoreEvents = false;
         await _applySyncResult(
-            Map<String, dynamic>.from(result), pushed: false);
+          Map<String, dynamic>.from(result),
+          pushed: false,
+        );
       } catch (_) {
         // 替换失败时也解除守卫。
         _suppressStoreEvents = false;
@@ -2580,9 +2900,13 @@ class SyncService extends ChangeNotifier {
         journalCount: _store.data.journal.length,
         lockedJournal: decrypted['_lockedJournal'] as String?,
       );
-    } on SyncException { return false; }
-    catch (_) { return false; }
-    finally { _syncing = false; }
+    } on SyncException {
+      return false;
+    } catch (_) {
+      return false;
+    } finally {
+      _syncing = false;
+    }
   }
 
   /// 用恢复码或 Base64 密钥解锁云端日记，恢复码自动识别并派生密钥。
@@ -2596,13 +2920,11 @@ class SyncService extends ChangeNotifier {
       }
       final key = JournalCrypto.keyFromBase64(keyBase64);
       final plain = await JournalCrypto.decrypt(encrypted, key);
-      final journal =
-          AppData.fromJson({'journal': jsonDecode(plain)}).journal;
+      final journal = AppData.fromJson({'journal': jsonDecode(plain)}).journal;
       journalKeyBase64 = keyBase64;
       if (JournalCrypto.looksLikeRecoveryCodes(input)) {
         recoveryCodesHash = _hashCodes(input);
-        recoveryCodesPlain =
-            JournalCrypto.normalizeRecoveryInput(input);
+        recoveryCodesPlain = JournalCrypto.normalizeRecoveryInput(input);
       }
       _pendingUnlock = false;
       // 只解锁日记还不足以恢复任务和清单：保持封锁，等真正的恢复完成，
@@ -2618,15 +2940,32 @@ class SyncService extends ChangeNotifier {
         final prefs1 = await SharedPreferences.getInstance();
         final ckEnc = prefs1.getString('gd2_pending_couple_key_enc');
         if (ckEnc != null && ckEnc.isNotEmpty) {
-          coupleKeyBase64 =
-              await JournalCrypto.decryptWithBase64(keyBase64, ckEnc);
+          coupleKeyBase64 = await JournalCrypto.decryptWithBase64(
+            keyBase64,
+            ckEnc,
+          );
           await prefs1.remove('gd2_pending_couple_key_enc');
         }
         final ckLegacyEnc = prefs1.getString('gd2_pending_couple_legacy_enc');
         if (ckLegacyEnc != null && ckLegacyEnc.isNotEmpty) {
-          coupleKeyLegacyB64 =
-              await JournalCrypto.decryptWithBase64(keyBase64, ckLegacyEnc);
+          coupleKeyLegacyB64 = await JournalCrypto.decryptWithBase64(
+            keyBase64,
+            ckLegacyEnc,
+          );
           await prefs1.remove('gd2_pending_couple_legacy_enc');
+        }
+        final idPrivEnc = prefs1.getString('gd2_pending_identity_priv_enc');
+        if (idPrivEnc != null && idPrivEnc.isNotEmpty) {
+          final idPlain = await JournalCrypto.decryptWithBase64(
+            keyBase64,
+            idPrivEnc,
+          );
+          final derived = await JournalCrypto.identityPublicFromPrivate(
+            idPlain,
+          );
+          _identityPrivB64 = idPlain;
+          _identityPubB64 = derived;
+          await prefs1.remove('gd2_pending_identity_priv_enc');
         }
       } catch (_) {}
       await _persist();
@@ -2662,19 +3001,21 @@ class SyncService extends ChangeNotifier {
     }
   }
 
-  String _hashCodes(String input) =>
-      sha256.convert(utf8.encode(JournalCrypto.normalizeRecoveryInput(input)))
-          .toString();
+  String _hashCodes(String input) => sha256
+      .convert(utf8.encode(JournalCrypto.normalizeRecoveryInput(input)))
+      .toString();
 
   // ---- profile ----
 
   Future<bool> pushAvatarFile(String path) async {
     try {
       final bytes = await File(path).readAsBytes();
-      final dataUrl =
-          'data:image/jpeg;base64,${base64Encode(bytes)}';
-      final result = await SyncApi.post('profile',
-          {'token': token, 'name': myName, 'avatar': dataUrl});
+      final dataUrl = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+      final result = await SyncApi.post('profile', {
+        'token': token,
+        'name': myName,
+        'avatar': dataUrl,
+      });
       myAvatarDataUrl = (result['avatar'] as String?) ?? dataUrl;
       await _persist();
       return true;
@@ -2720,9 +3061,6 @@ class SyncService extends ChangeNotifier {
       throw SyncException('云端备份还没解锁或恢复，处理完再更换恢复码');
     }
     final codes = JournalCrypto.generateRecoveryCodes();
-    if (journalKeyBase64.isNotEmpty && _store.data.journal.isEmpty) {
-      throw SyncException('本地日记为空，请先在云端备份页恢复后再生成恢复码');
-    }
     final newKeyBase64 = await recoveryKeyBase64InIsolate(codes.join());
     // 换码前先把旧状态记下来：推送不成功就整体回退。
     final prevKey = journalKeyBase64;
@@ -2743,18 +3081,45 @@ class SyncService extends ChangeNotifier {
       await Future<void>.delayed(const Duration(milliseconds: 500));
     }
     var pushedNewKey = false;
-    await syncNow(push: true, manual: true,
-        onPushResult: (p) => pushedNewKey = p);
+    await syncNow(
+      push: true,
+      manual: true,
+      onPushResult: (p) => pushedNewKey = p,
+    );
     // 被并发占住时再给一次机会。
     if (!pushedNewKey && lastError == null) {
       await Future<void>.delayed(const Duration(seconds: 3));
-      await syncNow(push: true, manual: true,
-          onPushResult: (p) => pushedNewKey = p);
+      await syncNow(
+        push: true,
+        manual: true,
+        onPushResult: (p) => pushedNewKey = p,
+      );
     }
     // 只有确认这一次真的把新密钥的备份推上去了，才把新恢复码交给用户。
     // 否则同步在途/断网时会「假成功」：用户拿到新码，云端却还是旧密钥，
     // 一旦换机，新旧两套码都对不上。
     if (lastError != null || !pushedNewKey) {
+      // 推送超时也可能已经落库。回退前先拉一次云端核对密钥指纹，
+      // 确实没换才回退，避免本地回到旧钥而云端已是没人见过的新钥。
+      var committed = false;
+      try {
+        final chk = await SyncApi.post('sync', {
+          'token': token,
+          'device': deviceId,
+          'ver': clientVersion,
+          'wantLatest': true,
+        });
+        final ss = chk['serverSnapshot'];
+        final raw = (ss is Map && ss['data'] is Map) ? ss['data'] : ss;
+        if (raw is Map && raw['journal_kid'] == coupleKid(newKeyBase64)) {
+          committed = true;
+        }
+      } catch (_) {}
+      if (committed) {
+        lastError = null;
+        notifyListeners();
+        return codes;
+      }
       // 云端还是旧密钥的密文。这时候留着新码最危险：用户以为新码是唯一钥匙，
       // 换机后拿新码解不开旧备份，而旧码已经被覆盖了。所以宁可整体回退，
       // 让原来那套恢复码继续有效，提示用户网络好了再生成。
@@ -2765,8 +3130,10 @@ class SyncService extends ChangeNotifier {
       _dirty = true; // 保留本来待推的改动
       await _persist();
       notifyListeners();
-      throw SyncException('这次没有更换恢复码，原来那套仍然有效；'
-          '等网络恢复后再试一次');
+      throw SyncException(
+        '这次没有更换恢复码，原来那套仍然有效；'
+        '等网络恢复后再试一次',
+      );
     }
     notifyListeners();
     return codes;
@@ -2774,12 +3141,43 @@ class SyncService extends ChangeNotifier {
 
   // ---- settings ----
 
-  void setTaskReminders(bool v) { swTaskReminders = v; _persist(); notifyListeners(); }
-  void setAutoBackup(bool v) { autoBackup = v; _persist(); notifyListeners(); }
-  void setCoupleMessages(bool v) { swCoupleMessages = v; Notify.instance.coupleMessagesEnabled = v; _persist(); notifyListeners(); }
-  void setCoupleEvents(bool v) { swCoupleEvents = v; Notify.instance.coupleEventsEnabled = v; _persist(); notifyListeners(); }
-  void setMilestoneReminders(bool v) { swMilestoneReminders = v; _persist(); notifyListeners(); }
-  void setHabitReminders(bool v) { swHabitReminders = v; _persist(); notifyListeners(); }
+  void setTaskReminders(bool v) {
+    swTaskReminders = v;
+    _persist();
+    notifyListeners();
+  }
+
+  void setAutoBackup(bool v) {
+    autoBackup = v;
+    _persist();
+    notifyListeners();
+  }
+
+  void setCoupleMessages(bool v) {
+    swCoupleMessages = v;
+    Notify.instance.coupleMessagesEnabled = v;
+    _persist();
+    notifyListeners();
+  }
+
+  void setCoupleEvents(bool v) {
+    swCoupleEvents = v;
+    Notify.instance.coupleEventsEnabled = v;
+    _persist();
+    notifyListeners();
+  }
+
+  void setMilestoneReminders(bool v) {
+    swMilestoneReminders = v;
+    _persist();
+    notifyListeners();
+  }
+
+  void setHabitReminders(bool v) {
+    swHabitReminders = v;
+    _persist();
+    notifyListeners();
+  }
 
   // ---- 倒数本 / 纪念日 ----
 
@@ -2802,9 +3200,12 @@ class SyncService extends ChangeNotifier {
     final d = int.tryParse(p[2]);
     if (y == null || m == null || d == null) return 0;
     final now = DateTime.now();
-    final n = DateTime.utc(now.year, now.month, now.day)
-            .difference(DateTime.utc(y, m, d))
-            .inDays +
+    final n =
+        DateTime.utc(
+          now.year,
+          now.month,
+          now.day,
+        ).difference(DateTime.utc(y, m, d)).inDays +
         1;
     return n > 0 ? n : 1;
   }
@@ -2827,8 +3228,10 @@ class SyncService extends ChangeNotifier {
     anniversary = dateKeyStr;
     notifyListeners();
     try {
-      final result = await SyncApi.post(
-          'setAnniversary', {'token': token, 'date': dateKeyStr});
+      final result = await SyncApi.post('setAnniversary', {
+        'token': token,
+        'date': dateKeyStr,
+      });
       final server = result['anniversary'];
       if (server is String) anniversary = server;
       lastError = null;
@@ -2856,8 +3259,9 @@ class SyncService extends ChangeNotifier {
       return '';
     }
     final ids = [me, partner]..sort();
-    final digest = sha256.convert(utf8.encode(
-        'zhiji-device-verify:$_lastBindCode:${ids.join(':')}'));
+    final digest = sha256.convert(
+      utf8.encode('zhiji-device-verify:$_lastBindCode:${ids.join(':')}'),
+    );
     final n = int.parse(digest.toString().substring(0, 12), radix: 16);
     return ((n % 900000) + 100000).toString();
   }
@@ -2873,8 +3277,7 @@ class SyncService extends ChangeNotifier {
     }
     final pair = [accountId!, partnerAccountId!]..sort();
     final salt = 'zhiji-couple-v1:${pair.join(':')}';
-    final legacy =
-        await pbkdf2Base64InIsolate(_lastBindCode, salt, 210000);
+    final legacy = await pbkdf2Base64InIsolate(_lastBindCode, salt, 210000);
     coupleKeyLegacyB64 = legacy;
     if (_coupleKeyVer != 2) coupleKeyBase64 = legacy;
     await _persist();
@@ -2902,16 +3305,20 @@ class SyncService extends ChangeNotifier {
     if (_disposed) return;
     if (_snapshotRefetching) return;
     _snapshotRefetching = true;
-    unawaited(Future<void>.delayed(const Duration(seconds: 2), () async {
-      _snapshotRefetching = false;
-      if (!_disposed && loggedIn && !_syncing) await syncNow(push: false);
-    }));
+    unawaited(
+      Future<void>.delayed(const Duration(seconds: 2), () async {
+        _snapshotRefetching = false;
+        if (!_disposed && loggedIn && !_syncing) await syncNow(push: false);
+      }),
+    );
   }
 
   Future<String> _signMyPubKey() async {
     try {
       return await JournalCrypto.signWithIdentity(
-          _identityPrivB64, base64Decode(_couplePubB64));
+        _identityPrivB64,
+        base64Decode(_couplePubB64),
+      );
     } catch (_) {
       return '';
     }
@@ -2920,28 +3327,38 @@ class SyncService extends ChangeNotifier {
   /// 身份公钥有问题时只提醒一次。
   void _raiseIdentityIssueOnce() {
     final pin = _peerIdentityPubB64.isEmpty ? 'none' : _peerIdentityPubB64;
-    unawaited(notifyCoupleEventOnce(
-      CoupleEvent('配对安全码对不上',
+    unawaited(
+      notifyCoupleEventOnce(
+        CoupleEvent(
+          '配对安全码对不上',
           'TA 的身份密钥和之前不一样。先核对情侣页的安全码，不一致就先解绑重配',
-          dedupKey: 'idkey:$pin'),
-    ));
+          dedupKey: 'idkey:$pin',
+        ),
+      ),
+    );
   }
 
   /// 对方公钥变了只提醒一次，别每次同步都弹。
   void _raisePeerKeyChangedOnce() {
     final pin = _couplePeerPubPinned.isEmpty ? 'none' : _couplePeerPubPinned;
-    unawaited(notifyCoupleEventOnce(
-      CoupleEvent('TA 的密钥变了',
+    unawaited(
+      notifyCoupleEventOnce(
+        CoupleEvent(
+          'TA 的密钥变了',
           '如果不是 TA 换了手机，建议先解绑再重新绑定；现在两边还是各用各的密钥',
-          dedupKey: 'pairkey:$pin'),
-    ));
+          dedupKey: 'pairkey:$pin',
+        ),
+      ),
+    );
   }
 
   /// 对端快照用哪把密钥加的，我们下轮就用哪把推：
   /// 双方各自升级、主密钥不同时，只靠"我有你没有"会各推各的永远读不了对方。
   /// 按 kid 把对方那把换到主密钥位，两轮之后双方就都收敛到同一把。
   Future<void> _mirrorPeerSharedKid(
-      Map<String, dynamic> snapshot, List<CoupleEvent> events) async {
+    Map<String, dynamic> snapshot,
+    List<CoupleEvent> events,
+  ) async {
     // partnerSnapshot 是 {"data": {...}, "updatedAt": n} 的信封，
     // shared_kid 在里层 data 里。之前直接读外层，导致这段逻辑从来没跑起来。
     final inner = snapshot['data'];
@@ -2971,8 +3388,10 @@ class SyncService extends ChangeNotifier {
   }
 
   /// 双方公钥齐备后派生 v2 共享密钥；旧密钥留作历史密文解密回退。
-  Future<void> _upgradeToX25519Key(String partnerPubKey,
-      {bool promoteMain = false}) async {
+  Future<void> _upgradeToX25519Key(
+    String partnerPubKey, {
+    bool promoteMain = false,
+  }) async {
     if (accountId == null || partnerAccountId == null) return;
     // 对方换过密钥对（重装/换机）后协商结果会变：即便已经升到 v2，
     // 也要用新公钥重算一次，把结果放进备用密钥，否则对方新推的内容解不开。
@@ -2986,7 +3405,10 @@ class SyncService extends ChangeNotifier {
     }
     try {
       final key = await JournalCrypto.deriveCoupleKeyX25519(
-          _couplePrivB64, partnerPubKey, [accountId!, partnerAccountId!]);
+        _couplePrivB64,
+        partnerPubKey,
+        [accountId!, partnerAccountId!],
+      );
       _couplePeerPubB64 = partnerPubKey;
       if (key == coupleKeyBase64) {
         _coupleKeyVer = 2;
@@ -3071,13 +3493,19 @@ class SyncService extends ChangeNotifier {
 
   /// 用当前密钥解密，失败时回退旧版绑定码派生密钥。
   /// 解密共享包。已配对的用情侣密钥（v2 协商密钥 + v1 兼容密钥）；
-/// 未配对的云备份用本机数据密钥。三条都试，解不开返回 null。
-  Future<String?> _tryDecryptShared(String cipher,
-      {bool allowOwnKey = false, String? hint}) async {
+  /// 未配对的云备份用本机数据密钥。三条都试，解不开返回 null。
+  Future<String?> _tryDecryptShared(
+    String cipher, {
+    bool allowOwnKey = false,
+    String? hint,
+  }) async {
     // shared_key 表明写这份快照时用的是共享密钥还是个人数据密钥，
     // 有就按它先试，省掉一次必然失败的解密（2 MB 快照约 190ms）。
-    final coupleKeys = [coupleKeyBase64, coupleKeyLegacyB64,
-        ...coupleKeyExtras];
+    final coupleKeys = [
+      coupleKeyBase64,
+      coupleKeyLegacyB64,
+      ...coupleKeyExtras,
+    ];
     final ownKeys = allowOwnKey
         ? [journalKeyBase64, journalKeyPrevBase64]
         : const <String>[];
@@ -3113,8 +3541,10 @@ class SyncService extends ChangeNotifier {
     coupleBookName = name;
     notifyListeners();
     try {
-      final result =
-          await SyncApi.post('setBookName', {'token': token, 'name': name});
+      final result = await SyncApi.post('setBookName', {
+        'token': token,
+        'name': name,
+      });
       final server = result['bookName'];
       if (server is String) coupleBookName = server;
       lastError = null;
@@ -3130,8 +3560,12 @@ class SyncService extends ChangeNotifier {
   }
 
   Future<void> clearLocalCache() async {
-    comments = []; messages = []; unseenCount = 0; unreadMessages = 0;
-    await _persist(); notifyListeners();
+    comments = [];
+    messages = [];
+    unseenCount = 0;
+    unreadMessages = 0;
+    await _persist();
+    notifyListeners();
   }
 
   Future<void> setMyName(String name) async {
@@ -3158,7 +3592,9 @@ class SyncService extends ChangeNotifier {
 
   Future<String> getOrCreateJournalKey() async {
     if (journalKeyBase64.isNotEmpty) return journalKeyBase64;
-    journalKeyBase64 = base64Encode(List.generate(32, (_) => _rng.nextInt(256)));
+    journalKeyBase64 = base64Encode(
+      List.generate(32, (_) => _rng.nextInt(256)),
+    );
     // 必须落盘后再返回：否则进程被杀会导致云端日记用一个已经丢失的密钥加密。
     await _persist();
     return journalKeyBase64;
@@ -3189,11 +3625,9 @@ class SyncService extends ChangeNotifier {
       }
       final maps = decoded.whereType<Map>().toList();
       if (maps.length != decoded.length) {
-        _reportCorruptPrefs(
-            'gd2_msg_archive', raw, '归档列表里有非对象条目');
+        _reportCorruptPrefs('gd2_msg_archive', raw, '归档列表里有非对象条目');
       }
-      _msgArchive =
-          maps.map((e) => Map<String, dynamic>.from(e)).toList();
+      _msgArchive = maps.map((e) => Map<String, dynamic>.from(e)).toList();
     } catch (e) {
       _msgArchive = [];
       if (raw != null && raw.isNotEmpty) {
@@ -3250,8 +3684,7 @@ class SyncService extends ChangeNotifier {
     }
     try {
       // 留言文本以情侣共享密钥加密传输。
-      final encText =
-          await JournalCrypto.encryptWithBase64(coupleKeyBase64, t);
+      final encText = await JournalCrypto.encryptWithBase64(coupleKeyBase64, t);
       final result = await SyncApi.post('sendMessage', {
         'token': token,
         'text': encText,
@@ -3267,7 +3700,8 @@ class SyncService extends ChangeNotifier {
         }
         messages.add(CoupleMessage.fromJson(m));
         lastError = null;
-        await _persist(); notifyListeners();
+        await _persist();
+        notifyListeners();
         return true;
       }
       return false;
@@ -3295,8 +3729,10 @@ class SyncService extends ChangeNotifier {
     );
     notifyListeners();
     try {
-      await SyncApi.post(
-          'deleteMessage', {'token': token, 'messageId': messageId});
+      await SyncApi.post('deleteMessage', {
+        'token': token,
+        'messageId': messageId,
+      });
       lastError = null;
       // 本机若收藏过该留言，撤回后同步移除（对方设备上的收藏为快照，无法远程清理）。
       if (isMessageArchived(messageId)) {
@@ -3313,16 +3749,35 @@ class SyncService extends ChangeNotifier {
     }
   }
 
-  List<CoupleComment> myCommentsFor(String targetId, String targetKind) => comments
-      .where((c) => c.byAccountId == accountId && c.targetOwnerAccountId == partnerAccountId &&
-          c.targetId == targetId && c.targetKind == targetKind).toList();
+  List<CoupleComment> myCommentsFor(String targetId, String targetKind) =>
+      comments
+          .where(
+            (c) =>
+                c.byAccountId == accountId &&
+                c.targetOwnerAccountId == partnerAccountId &&
+                c.targetId == targetId &&
+                c.targetKind == targetKind,
+          )
+          .toList();
 
-  List<CoupleComment> commentsForMe(String targetId, String targetKind) => comments
-      .where((c) => c.byAccountId == partnerAccountId && c.targetOwnerAccountId == accountId &&
-          c.targetId == targetId && c.targetKind == targetKind).toList();
+  List<CoupleComment> commentsForMe(String targetId, String targetKind) =>
+      comments
+          .where(
+            (c) =>
+                c.byAccountId == partnerAccountId &&
+                c.targetOwnerAccountId == accountId &&
+                c.targetId == targetId &&
+                c.targetKind == targetKind,
+          )
+          .toList();
 
-  Future<void> addComment({required String targetId, required String targetKind,
-      required String displayTitle, String? emoji, String text = ''}) async {
+  Future<void> addComment({
+    required String targetId,
+    required String targetKind,
+    required String displayTitle,
+    String? emoji,
+    String text = '',
+  }) async {
     if (!isBound) return;
     // 评价正文和内容标题都只有双方该看到：用共享密钥加密后再发。
     // 没有密钥时宁可不发，也不把明文交出去。
@@ -3334,9 +3789,12 @@ class SyncService extends ChangeNotifier {
     }
     try {
       final payload = <String, dynamic>{
-        'token': token, 'targetOwnerAccountId': partnerAccountId,
-        'targetId': targetId, 'targetKind': targetKind,
-        'kind': emoji != null ? 'emoji' : 'text', 'emoji': ?emoji,
+        'token': token,
+        'targetOwnerAccountId': partnerAccountId,
+        'targetId': targetId,
+        'targetKind': targetKind,
+        'kind': emoji != null ? 'emoji' : 'text',
+        'emoji': ?emoji,
         'enc': canEncrypt,
       };
       if (canEncrypt) {
@@ -3346,7 +3804,9 @@ class SyncService extends ChangeNotifier {
         payload['displayTitle'] = displayTitle.isEmpty
             ? ''
             : await JournalCrypto.encryptWithBase64(
-                coupleKeyBase64, displayTitle);
+                coupleKeyBase64,
+                displayTitle,
+              );
       } else {
         payload['text'] = text;
         payload['displayTitle'] = displayTitle;
@@ -3357,20 +3817,28 @@ class SyncService extends ChangeNotifier {
         final m = Map<String, dynamic>.from(raw);
         // 服务端回传的是密文，本地存明文用于展示。
         if ((m['enc'] ?? false) == true && m['text'] is String) {
-          final plain = await _tryDecryptShared(m['text'] as String,
-              allowOwnKey: false);
+          final plain = await _tryDecryptShared(
+            m['text'] as String,
+            allowOwnKey: false,
+          );
           if (plain != null) m['text'] = plain;
         }
         comments.insert(0, CoupleComment.fromJson(m));
         lastError = null;
-        await _persist(); notifyListeners();
+        await _persist();
+        notifyListeners();
       }
-    } on SyncException catch (e) { lastError = e.message; notifyListeners(); }
+    } on SyncException catch (e) {
+      lastError = e.message;
+      notifyListeners();
+    }
   }
 
   void markSeen() {
     if (unseenCount == 0 && unreadMessages == 0) return;
-    unseenCount = 0; unreadMessages = 0; notifyListeners();
+    unseenCount = 0;
+    unreadMessages = 0;
+    notifyListeners();
     // 立刻上行已读回执，不等下一个轮询 tick；
     // 若撞上在途同步（留言板常态是挂起中的长轮询），置位由其结束时补发。
     if (isBound) {
@@ -3405,17 +3873,20 @@ class RestoreResult {
 
 extension _FirstWhereOrNull<T> on Iterable<T> {
   T? firstWhereOrNull(bool Function(T) test) {
-    for (final element in this) { if (test(element)) return element; }
+    for (final element in this) {
+      if (test(element)) return element;
+    }
     return null;
   }
 }
 
-
-
 /// 退后台兜底闹钟的后台 isolate 入口。
 /// 独立 isolate 没有共享状态，需各自初始化 store 与同步服务。
 @pragma('vm:entry-point')
-Future<void> backgroundSyncAlarmEntry(int id, Map<String, dynamic> params) async {
+Future<void> backgroundSyncAlarmEntry(
+  int id,
+  Map<String, dynamic> params,
+) async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = AppStore();
   await store.load();

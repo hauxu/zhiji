@@ -3,12 +3,7 @@ import 'models.dart';
 AppData seedData() {
   // 首次安装即空白板，只保留 UI 依赖的「未分类」集合骨架
   // （演示模板在清单页灵感库，按需引入）。
-  return AppData(
-    lists: [],
-    tasks: [],
-    habits: [],
-    journal: {},
-  );
+  return AppData(lists: [], tasks: [], habits: [], journal: {});
 }
 
 /// 灵感清单库模板。
@@ -21,7 +16,7 @@ class ListTemplate {
 }
 
 const inspirationTemplates = <ListTemplate>[
-  ListTemplate('豆瓣电影 Top100', '经典片单打卡，一部部看完打勾', [
+  ListTemplate('豆瓣电影 Top100', '经典片单，一部部看完打勾', [
     '《肖申克的救赎》',
     '《霸王别姬》',
     '《千与千寻》',
@@ -33,7 +28,7 @@ const inspirationTemplates = <ListTemplate>[
     '《忠犬八公的故事》',
     '《海上钢琴师》',
   ]),
-  ListTemplate('每周一次断舍离', '每周整理一处空间，保持清爽', [
+  ListTemplate('每周一次断舍离', '每周整理一处空间', [
     '整理衣柜',
     '清理书桌',
     '手机相册瘦身',
@@ -41,7 +36,7 @@ const inspirationTemplates = <ListTemplate>[
     '收拾电脑桌面',
     '厨房橱柜归位',
   ]),
-  ListTemplate('每天一件幸福小事', '记录并完成日常小确幸', [
+  ListTemplate('每天一件幸福小事', '记录日常小事', [
     '看一次日落',
     '给自己泡一杯好茶',
     '散步 20 分钟',
@@ -57,7 +52,7 @@ const inspirationTemplates = <ListTemplate>[
     '存下一笔积蓄',
     '学一项新技能',
   ]),
-  ListTemplate('100 件解压治愈小手工', '手作小项目清单，逐件完成', [
+  ListTemplate('100 件解压治愈小手工', '手作小项目清单', [
     '折一只千纸鹤',
     '做一张手工贺卡',
     '编一条手绳',

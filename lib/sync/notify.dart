@@ -163,7 +163,7 @@ class Notify {
           id,
           name,
           description: switch (id) {
-            _chTask => '到点的计划计划提醒',
+            _chTask => '计划到点提醒',
             _chMilestone => '纪念日与倒数日的到点提醒',
             _chHabit => '每日习惯的打卡时间提醒',
             _chMessage => 'TA 发来的留言',
@@ -206,7 +206,9 @@ class Notify {
       final title = ready ? 'v$version 更新已就绪' : '正在下载 v$version 更新';
       final body = ready
           ? '点击立即安装'
-          : percent >= 100 ? '即将完成…' : '已下载 $percent%（中断后可续传）';
+          : percent >= 100
+          ? '即将完成…'
+          : '已下载 $percent%（中断后可续传）';
       await plugin.show(
         990001,
         title,
@@ -342,31 +344,44 @@ class Notify {
       category: category,
       // 提醒类到点直接全屏弹出（锁屏亮屏、使用中横幅），对齐系统闹钟规格。
       fullScreenIntent: fullScreen,
-      styleInformation: body.isEmpty
-          ? null
-          : BigTextStyleInformation(body),
+      styleInformation: body.isEmpty ? null : BigTextStyleInformation(body),
       autoCancel: true,
     );
   }
 
   NotificationDetails taskReminderDetails() {
     return NotificationDetails(
-      android: _details(_chTask, '计划提醒', '到点的计划计划提醒',
-          category: AndroidNotificationCategory.alarm, fullScreen: true),
+      android: _details(
+        _chTask,
+        '计划提醒',
+        '到点的计划计划提醒',
+        category: AndroidNotificationCategory.alarm,
+        fullScreen: true,
+      ),
     );
   }
 
   NotificationDetails milestoneReminderDetails() {
     return NotificationDetails(
-      android: _details(_chMilestone, '倒数日提醒', '纪念日与倒数日的到点提醒',
-          category: AndroidNotificationCategory.alarm, fullScreen: true),
+      android: _details(
+        _chMilestone,
+        '倒数日提醒',
+        '纪念日与倒数日的到点提醒',
+        category: AndroidNotificationCategory.alarm,
+        fullScreen: true,
+      ),
     );
   }
 
   NotificationDetails habitReminderDetails() {
     return NotificationDetails(
-      android: _details(_chHabit, '习惯打卡提醒', '每日习惯的打卡时间提醒',
-          category: AndroidNotificationCategory.alarm, fullScreen: true),
+      android: _details(
+        _chHabit,
+        '习惯打卡提醒',
+        '每日习惯的打卡时间提醒',
+        category: AndroidNotificationCategory.alarm,
+        fullScreen: true,
+      ),
     );
   }
 
@@ -390,8 +405,11 @@ class Notify {
 
   /// [dedupKey] 是消息/评价的稳定 id（msg:/cmt:/sys:）。同一个 key 的通知
   /// 互相覆盖（去重语义），不同 key 各占一个通知位（不再只剩最后一条）。
-  Future<void> showCoupleMessage(String title, String body,
-      {String? dedupKey}) {
+  Future<void> showCoupleMessage(
+    String title,
+    String body, {
+    String? dedupKey,
+  }) {
     if (!coupleMessagesEnabled) return Future.value();
     final key = dedupKey ?? 'msg:$title:$body';
     return _show(
@@ -406,12 +424,18 @@ class Notify {
     );
   }
 
-  Future<void> showCoupleEvent(String title, String body,
-      {String? dedupKey}) {
+  Future<void> showCoupleEvent(String title, String body, {String? dedupKey}) {
     if (!coupleEventsEnabled) return Future.value();
     final key = dedupKey ?? 'evt:$title:$body';
-    return _show(_chEvent, '情侣动态', 'TA 的完成与评价动态', title, body,
-        'couple', id: _eventNotificationId(key));
+    return _show(
+      _chEvent,
+      '情侣动态',
+      'TA 的完成与评价动态',
+      title,
+      body,
+      'couple',
+      id: _eventNotificationId(key),
+    );
   }
 
   Future<void> _show(

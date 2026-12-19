@@ -1,11 +1,11 @@
 # server
 
-之计的同步服务端，只用 Python 标准库。客户端构建见根目录 README。
+之计的同步服务端，只依赖 Python 标准库。客户端构建见根目录 README。
 
 ## 部署
 
 ```sh
-# 证书
+# 自签证书
 sudo mkdir -p /opt/goalday-sync/certs
 openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
   -keyout /opt/goalday-sync/certs/sync.key \
@@ -18,12 +18,15 @@ sudo chown -R goalday:goalday /var/lib/goalday-sync
 sudo chown -R root:goalday /opt/goalday-sync/certs
 sudo chmod 750 /opt/goalday-sync/certs
 sudo chmod 640 /opt/goalday-sync/certs/*
+```
 
-# 环境变量写进 /etc/goalday-sync/env
+把环境变量写进 `/etc/goalday-sync/env`，再按 `goalday-sync.service` 的示例配置 systemd 启动。直接运行时先导出这些变量：
+
+```sh
 sudo -E python3 server/server.py
 ```
 
-数据在 `GD_DATA_DIR`，数据目录只能跑一个实例，systemd 示例见 `goalday-sync.service`（假定代码在 `/opt/goalday-sync`）。备份用 `ops_daily_backup.sh`，`ops_restore_drill.py` 校验备份包。
+数据目录只能由一个实例使用。部署脚本见 `ops_daily_backup.sh`（备份）和 `ops_restore_drill.py`（恢复演练）。
 
 ## 环境变量
 
@@ -43,4 +46,4 @@ sudo -E python3 server/server.py
 
 ## 许可
 
-AGPL-3.0，全文见 [LICENSE](LICENSE)。客户端是 GPL-3.0；把改过的服务端部署成对外服务时，也要公开改过的源码。
+AGPL-3.0，见 [LICENSE](LICENSE)。客户端是 GPL-3.0；把修改后的服务端部署为对外服务时，也要公开修改后的源码。

@@ -559,7 +559,7 @@ class DayTaskSection extends StatelessWidget {
           '长期留存',
           style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
         ),
-        emptyHint: '暂无备忘录。新建计划时把日期留空，就会一直留在这里',
+        emptyHint: '还没有备忘录，把计划日期留空就会留在这里',
         tasks: memos,
         scope: 'memo',
         anchor: date,
@@ -583,10 +583,7 @@ class DayTaskSection extends StatelessWidget {
               ),
             ),
           ),
-          if (memoSection != null) ...[
-            const SizedBox(height: 12),
-            memoSection,
-          ],
+          if (memoSection != null) ...[const SizedBox(height: 12), memoSection],
         ],
       );
     }
@@ -598,10 +595,7 @@ class DayTaskSection extends StatelessWidget {
           if (i > 0) const SizedBox(height: 12),
           sections[i],
         ],
-        if (memoSection != null) ...[
-          const SizedBox(height: 12),
-          memoSection,
-        ],
+        if (memoSection != null) ...[const SizedBox(height: 12), memoSection],
       ],
     );
   }
@@ -943,7 +937,7 @@ class _WeekBodyState extends State<_WeekBody> {
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
-                  emptyHint: '暂无备忘录。新建计划时把日期留空，就会一直留在这里',
+                  emptyHint: '还没有备忘录，把计划日期留空就会留在这里',
                   tasks: store.memoTasks(),
                   scope: 'memo',
                   anchor: widget.weekStart,

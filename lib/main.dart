@@ -164,8 +164,7 @@ Future<void> main() async {
   // 应用内 MCP：默认关闭，开关在「我的 → 智能体接入」。
   unawaited(() async {
     final info = await PackageInfo.fromPlatform();
-    final err = await McpServer.instance
-        .syncWith(store, sync, info.version);
+    final err = await McpServer.instance.syncWith(store, sync, info.version);
     if (err != null) debugPrint('mcp start failed: $err');
   }());
 
@@ -226,13 +225,16 @@ class _DynamicColorWrapperState extends State<DynamicColorWrapper>
     };
     final surface = _argb(Theme.of(context).colorScheme.surface);
     WindowBridge.matchTitleBar(alpha: alpha, surface: surface);
-    _titleBarMatchTimer = Timer.periodic(const Duration(milliseconds: 1500), (_) {
+    _titleBarMatchTimer = Timer.periodic(const Duration(milliseconds: 1500), (
+      _,
+    ) {
       WindowBridge.matchTitleBar(alpha: alpha, surface: surface);
     });
   }
 
   @override
   void dispose() {
+    _titleBarMatchTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     if (Platform.isWindows) {
       WindowsShell.instance.glassEnabled.removeListener(_onGlassChanged);
@@ -291,9 +293,8 @@ class _DynamicColorWrapperState extends State<DynamicColorWrapper>
     final bgOn =
         ui.bgEnabled && ui.bgPath.isNotEmpty && File(ui.bgPath).existsSync();
     // Windows：窗口是毛玻璃，页面要半透明才能透出材质。
-    final glassOn = !bgOn &&
-        Platform.isWindows &&
-        WindowsShell.instance.glassEnabled.value;
+    final glassOn =
+        !bgOn && Platform.isWindows && WindowsShell.instance.glassEnabled.value;
     final displayTheme = (bgOn || glassOn)
         ? effectiveTheme.copyWith(
             scaffoldBackgroundColor: Colors.transparent,
@@ -309,7 +310,9 @@ class _DynamicColorWrapperState extends State<DynamicColorWrapper>
               backgroundColor: Colors.transparent,
               useIndicator: true,
             ),
-            drawerTheme: const DrawerThemeData(backgroundColor: Colors.transparent),
+            drawerTheme: const DrawerThemeData(
+              backgroundColor: Colors.transparent,
+            ),
             cardTheme: effectiveTheme.cardTheme.copyWith(
               color: effectiveTheme.colorScheme.surfaceContainerLow.withValues(
                 alpha: 0.92,

@@ -1080,9 +1080,9 @@ class _SharedToggleButton extends StatelessWidget {
     if (!sync.isBound) return const SizedBox.shrink();
     return IconButton(
       tooltip: switch (list.shareMode) {
-        ListShareMode.off => '仅自己可见 · 点击设置同步',
-        ListShareMode.readOnly => 'TA 可查看 · 点击设置同步',
-        ListShareMode.coEdit => '共同编辑 · 点击设置同步',
+        ListShareMode.off => '仅自己可见',
+        ListShareMode.readOnly => 'TA 可查看',
+        ListShareMode.coEdit => '共同编辑',
       },
       onPressed: () => _pick(context),
       icon: Icon(

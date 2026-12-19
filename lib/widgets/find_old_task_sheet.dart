@@ -106,7 +106,7 @@ class _FindOldTaskSheetState extends State<_FindOldTaskSheet> {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: Text(
-              '没做完的过期计划，点击加到今天',
+              '没做完的过期计划，点一下加到今天',
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
           ),
@@ -114,7 +114,7 @@ class _FindOldTaskSheetState extends State<_FindOldTaskSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
               child: Text(
-                '没有需要找回的计划\n做完的过去计划可在「我的 → 历史计划」里左滑添加到今天',
+                '没有需要找回的计划\n历史计划可在「我的 → 历史计划」里左滑加到今天',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
               ),

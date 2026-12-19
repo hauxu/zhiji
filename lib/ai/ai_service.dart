@@ -39,8 +39,7 @@ class AiService {
         maxTokens: 400,
         jsonMode: true,
         // 千问网关默认开深度思考，识别任务不需要，关掉可明显降低延迟。
-        extraBody:
-            _isQwen(config) ? const {'enable_thinking': false} : null,
+        extraBody: _isQwen(config) ? const {'enable_thinking': false} : null,
         responseTimeout: const Duration(seconds: 60),
       );
       final choices = json['choices'] as List?;
@@ -96,8 +95,11 @@ class AiService {
 
   /// 解析模型返回的 JSON 文本（剥离代码围栏、容忍前后多余文字）。
   /// 独立出来便于单测，不发起网络请求。
-  static AiPick parseRecognition(String raw,
-      {String fallbackTitle = '', DateTime? now}) {
+  static AiPick parseRecognition(
+    String raw, {
+    String fallbackTitle = '',
+    DateTime? now,
+  }) {
     var content = raw.trim();
     if (content.isEmpty) return const AiPick.error('AI 未返回结果');
     content = _stripFences(content);
@@ -111,8 +113,8 @@ class AiService {
     }
     if (obj == null) return const AiPick.error('AI 返回内容无法解析');
 
-    final type = _normalizeType('${obj['type'] ?? ''}');
-    var title = (obj['title'] as String? ?? '').trim();
+    final type = _normalizeType(_stringOrEmpty(obj['type']));
+    var title = _stringOrEmpty(obj['title']).trim();
     if (title.isEmpty) title = fallbackTitle.trim();
     if (title.isEmpty) return const AiPick.error('AI 未能识别出内容');
     if (title.length > 30) title = title.substring(0, 30);
@@ -120,13 +122,15 @@ class AiService {
     return AiPick(
       type: type,
       title: title,
-      date: _strictDate(obj['date'] as String?, now ?? DateTime.now()),
-      time: _strictTime(obj['time'] as String?),
-      endTime: _strictTime(obj['endTime'] as String?),
-      location: (obj['location'] as String? ?? '').trim(),
+      date: _strictDate(_stringOrEmpty(obj['date']), now ?? DateTime.now()),
+      time: _strictTime(_stringOrEmpty(obj['time'])),
+      endTime: _strictTime(_stringOrEmpty(obj['endTime'])),
+      location: _stringOrEmpty(obj['location']).trim(),
       items: _listItems(obj['items']),
     );
   }
+
+  static String _stringOrEmpty(Object? v) => v is String ? v : '';
 
   /// list 类型的拆分条目：只保留非空字符串，最多 8 条。
   static List<String> _listItems(Object? raw) {
@@ -194,8 +198,9 @@ class AiService {
     if (apiKey.isEmpty) {
       return const AiTestResult.failure('请先填写 API Key');
     }
-    final model =
-        config.model.trim().isEmpty ? AiConfig.defaultModel : config.model.trim();
+    final model = config.model.trim().isEmpty
+        ? AiConfig.defaultModel
+        : config.model.trim();
     final probe = AiConfig(
       enabled: true,
       baseUrl: baseUrl,
@@ -222,7 +227,8 @@ class AiService {
         return AiTestResult.success('连接成功：$model 已能正常返回');
       }
       return const AiTestResult.failure(
-          '接口可访问，但返回内容不含 choices，请确认是 OpenAI 兼容服务');
+        '接口可访问，但返回内容不含 choices，请确认是 OpenAI 兼容服务',
+      );
     } on _AiRequestException catch (e) {
       return AiTestResult.failure(e.message);
     } catch (_) {
@@ -241,7 +247,7 @@ class AiService {
     Duration connectTimeout = _connectTimeout,
     Duration responseTimeout = _responseTimeout,
   }) async {
-    for (var attempt = 0;; attempt++) {
+    for (var attempt = 0; ; attempt++) {
       try {
         return await _chatOnce(
           config,
@@ -291,12 +297,15 @@ class AiService {
       if (extraBody != null) payload.addAll(extraBody);
       req.add(utf8.encode(jsonEncode(payload)));
       final res = await req.close().timeout(responseTimeout);
-      final resText =
-          await res.transform(utf8.decoder).join().timeout(_readTimeout);
+      final resText = await res
+          .transform(utf8.decoder)
+          .join()
+          .timeout(_readTimeout);
       if (res.statusCode < 200 || res.statusCode >= 300) {
         throw _AiRequestException(
-            _httpError(res.statusCode, resText, config.apiKey),
-            retryable: res.statusCode == 429 || res.statusCode >= 500);
+          _httpError(res.statusCode, resText, config.apiKey),
+          retryable: res.statusCode == 429 || res.statusCode >= 500,
+        );
       }
       final Object? decoded;
       try {
@@ -311,11 +320,9 @@ class AiService {
     } on _AiRequestException {
       rethrow;
     } on TimeoutException {
-      throw const _AiRequestException('AI 服务连接超时，请检查接口地址与网络',
-          retryable: true);
+      throw const _AiRequestException('AI 服务连接超时，请检查接口地址与网络', retryable: true);
     } catch (_) {
-      throw const _AiRequestException('网络请求失败，请检查接口地址与网络',
-          retryable: true);
+      throw const _AiRequestException('网络请求失败，请检查接口地址与网络', retryable: true);
     } finally {
       client.close();
     }
@@ -428,13 +435,13 @@ class AiPick {
   });
 
   const AiPick.error(this.message)
-      : type = '',
-        title = '',
-        date = '',
-        time = '',
-        endTime = '',
-        location = '',
-        items = const [];
+    : type = '',
+      title = '',
+      date = '',
+      time = '',
+      endTime = '',
+      location = '',
+      items = const [];
 
   final String type;
   final String title;

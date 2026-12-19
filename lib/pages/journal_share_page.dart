@@ -52,8 +52,25 @@ class _JournalSharePageState extends State<JournalSharePage> {
     if (data == null) throw Exception('图片编码失败');
     final bytes = data.buffer.asUint8List();
     final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/zhiji_diary_${dateKey(widget.date)}.png');
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final file = File(
+      '${dir.path}/zhiji_diary_${dateKey(widget.date)}_$stamp.png',
+    );
     await file.writeAsBytes(bytes);
+    // 顺手清掉一天前的分享临时图。
+    try {
+      final cutoff = DateTime.now().subtract(const Duration(days: 1));
+      await for (final e in dir.list()) {
+        if (e is File &&
+            e.path
+                .split(Platform.pathSeparator)
+                .last
+                .startsWith('zhiji_diary_') &&
+            (await e.lastModified()).isBefore(cutoff)) {
+          await e.delete();
+        }
+      }
+    } catch (_) {}
     return file;
   }
 
@@ -187,7 +204,7 @@ class _JournalSharePageState extends State<JournalSharePage> {
     } catch (e) {
       showTopToast('分享失败：$e');
     } finally {
-      await _dropTemp(tmp);
+      _dropTempLater(tmp);
       if (context.mounted) setState(() => _sharing = false);
     }
   }
@@ -215,17 +232,19 @@ class _JournalSharePageState extends State<JournalSharePage> {
         showTopToast('分享失败：$e2');
       }
     } finally {
-      await _dropTemp(tmp);
+      _dropTempLater(tmp);
       if (context.mounted) setState(() => _sharing = false);
     }
   }
 
-  /// 分享完就删临时图，别把日记图片留在缓存目录里。
-  Future<void> _dropTemp(File? f) async {
+  /// 目标应用可能稍后才读取图片，延迟一分钟再删临时图。
+  void _dropTempLater(File? f) {
     if (f == null) return;
-    try {
-      if (await f.exists()) await f.delete();
-    } catch (_) {}
+    Future<void>.delayed(const Duration(minutes: 1), () async {
+      try {
+        if (await f.exists()) await f.delete();
+      } catch (_) {}
+    });
   }
 
   String _plainText() {

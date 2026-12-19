@@ -76,7 +76,12 @@ void main() {
     );
     sync = SyncService(store);
     await McpSettings.setEnabled(true);
-    await McpServer.instance.start(0, store: store, sync: sync, version: 'test');
+    await McpServer.instance.start(
+      0,
+      store: store,
+      sync: sync,
+      version: 'test',
+    );
     port = McpServer.instance.port!;
   });
 
@@ -85,11 +90,7 @@ void main() {
   });
 
   test('没有 token 返回 401', () async {
-    final res = await call({
-      'jsonrpc': '2.0',
-      'id': 1,
-      'method': 'ping',
-    });
+    final res = await call({'jsonrpc': '2.0', 'id': 1, 'method': 'ping'});
     expect(res.statusCode, 401);
   });
 
@@ -125,17 +126,16 @@ void main() {
   });
 
   test('读计划：备忘录在有日期之后', () async {
-    final r = await callTool(
-      'zhiji_plan_list',
-      args: {'includeMemos': true},
-    );
+    final r = await callTool('zhiji_plan_list', args: {'includeMemos': true});
     if (r['isError'] == true) {
       // ignore: avoid_print
       // ignore: avoid_print
       print('ERR: ${((r['content'] as List).first as Map)['text']}');
     }
     expect(r['isError'], false);
-    final data = jsonDecode(((r['content'] as List).first as Map)['text'] as String);
+    final data = jsonDecode(
+      ((r['content'] as List).first as Map)['text'] as String,
+    );
     final tasks = (data['tasks'] as List).cast<Map>();
     expect(tasks.first['id'], 'dated1');
     expect(tasks.last['id'], 'memo1');
@@ -148,10 +148,7 @@ void main() {
   });
 
   test('写入未授权时新建计划被拒', () async {
-    final r = await callTool(
-      'zhiji_plan_create',
-      args: {'title': '不该成功'},
-    );
+    final r = await callTool('zhiji_plan_create', args: {'title': '不该成功'});
     expect(r['isError'], true);
     expect(((r['content'] as List).first as Map)['text'], contains('允许写入'));
   });
@@ -160,9 +157,9 @@ void main() {
     await McpSettings.setAllowWrite(true);
     final r = await callTool('zhiji_plan_create', args: {'title': '写周报'});
     expect(r['isError'], false);
-    final created =
-        jsonDecode(((r['content'] as List).first as Map)['text'] as String)
-            as Map<String, dynamic>;
+    final created = jsonDecode(
+      ((r['content'] as List).first as Map)['text'] as String,
+    ) as Map<String, dynamic>;
     expect(created['title'], '写周报');
     expect(created['memo'], true);
 
@@ -170,7 +167,9 @@ void main() {
       'zhiji_plan_list',
       args: {'includeMemos': true},
     );
-    final data = jsonDecode(((list['content'] as List).first as Map)['text'] as String);
+    final data = jsonDecode(
+      ((list['content'] as List).first as Map)['text'] as String,
+    );
     final titles = (data['tasks'] as List).map((t) => t['title']).toList();
     expect(titles, contains('写周报'));
     await McpSettings.setAllowWrite(false);
@@ -195,5 +194,44 @@ void main() {
     final res = await req.close();
     expect(res.statusCode, 200);
     client.close();
+  });
+
+  test('非本机 Host 被拒', () async {
+    final client = HttpClient();
+    final req = await client.getUrl(
+      Uri.parse('http://127.0.0.1:$port/healthz'),
+    );
+    req.headers.set('host', 'evil.example');
+    final res = await req.close();
+    await res.drain<void>();
+    expect(res.statusCode, 403);
+    client.close();
+  });
+
+  test('请求体超过 1MB 返回 413', () async {
+    final client = HttpClient();
+    final req = await client.postUrl(Uri.parse('http://127.0.0.1:$port/mcp'));
+    req.headers.contentType = ContentType.json;
+    req.headers.set('Authorization', 'Bearer ${await McpSettings.token()}');
+    req.add(List<int>.filled(1024 * 1024 + 10, 32));
+    final res = await req.close();
+    await res.drain<void>();
+    expect(res.statusCode, 413);
+    client.close();
+  });
+
+  test('写入参数校验：非法颜色和日期被拒', () async {
+    await McpSettings.setAllowWrite(true);
+    var r = await callTool(
+      'zhiji_list_create',
+      args: {'name': '坏颜色', 'color': 'red'},
+    );
+    expect(r['isError'], true);
+    r = await callTool(
+      'zhiji_milestone_create',
+      args: {'title': '坏日期', 'date': '2026-02-30'},
+    );
+    expect(r['isError'], true);
+    await McpSettings.setAllowWrite(false);
   });
 }
